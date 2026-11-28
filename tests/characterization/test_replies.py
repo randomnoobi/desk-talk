@@ -16,10 +16,9 @@ CHECKED_HEADERS = ('access-control-allow-origin', 'cache-control', 'pragma', 'ex
 
 
 def send(desk, case: Case) -> Reply:
-    """Send the case's `before` requests, then the request itself, to the case's server."""
+    """Send the case's `before` requests, then the request itself, to the web server."""
     for step in case.before:
-        r = desk.server(step.server).request(step.method, step.path, json=step.json, data=step.data,
-                                             headers=step.headers)
+        r = desk.main.request(step.method, step.path, json=step.json, data=step.data, headers=step.headers)
         assert 200 <= r.status < 300, f'{step.method} {step.path} (sent first) failed with {r.status}'
     path = case.path
     if '{snapshot_id}' in path:
@@ -30,13 +29,14 @@ def send(desk, case: Case) -> Reply:
         photos = desk.main.get('/api/objects/cup/story').json()['photos']
         assert photos, 'the cup has no pictures on this desk'
         path = path.format(story_photo_id=photos[0]['id'])
-    return desk.server(case.server).request(case.method, path, json=case.json, data=case.data,
-                                            headers=case.headers, from_ip=case.from_ip)
+    return desk.main.request(case.method, path, json=case.json, data=case.data, headers=case.headers,
+                             from_ip=case.from_ip)
 
 
 def observed(case: Case, reply: Reply) -> dict:
     """What gets compared with the saved snapshot."""
-    out = {'request': f'{case.method} {case.path} ({case.server} server, {case.desk} desk)',
+    # 'main server' stays in the words so the recorded snapshots still match (there were once two servers)
+    out = {'request': f'{case.method} {case.path} (main server, {case.desk} desk)',
            'content_type': reply.content_type,
            'headers': {h: reply.headers[h] for h in CHECKED_HEADERS if h in reply.headers}}
     if case.reply == JSON:

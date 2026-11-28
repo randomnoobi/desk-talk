@@ -1,26 +1,19 @@
-"""Stand-ins for the developer page's tools (desktalk/ports.py: TestRunner, DatabaseBrowser, DataFiles,
-SmoothingTraceView, TracePhotos, PiLogReader). They pass the same contracts as the real ones
-(tests/contracts/dev_contracts.py, test_trace_photos_contract.py and pi_log_contract.py), but run nothing, open no
-file, need no tracker and reach no Pi."""
+"""Stand-ins for the developer page's tools (desktalk/ports.py: TestRunner, TracePhotos, PiLogReader). They pass
+the same contracts as the real ones (tests/contracts/dev_contracts.py, test_trace_photos_contract.py and
+pi_log_contract.py), but run nothing, open no file and reach no Pi."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from pathlib import PurePosixPath
 
 from desktalk.domain import (
-    DataFile,
     PiLogLine,
     PiLogPage,
     PiLogSource,
-    QueryRefused,
-    QueryResult,
     RunAlreadyGoing,
     RunStatus,
-    SmoothingStep,
     StepStatus,
-    TableInfo,
     TestItem,
     TestOutcome,
     TracePhoto,
@@ -29,7 +22,6 @@ from desktalk.domain import (
 from tests.fakes.clock import FakeClock
 
 CHECK = 'check'                                     # RunStatus.what for "Run everything"
-READING_WORDS = ('SELECT', 'WITH', 'PRAGMA', 'EXPLAIN', 'VALUES')
 
 
 class FakeTestRunner:
@@ -121,84 +113,6 @@ class FakeTestRunner:
         state = 'failed' if counts['failed'] or counts['error'] else 'passed'
         return replace(run, state=state, finished=self.clock.now(), outcomes=outcomes, output=output,
                        output_end=len(output))
-
-
-class FakeDatabaseBrowser:
-    """`tables`: database name → its tables. `answers`: a query's text → what it gives back (any other query
-    that only reads gives no rows). Like the real one, it refuses writes and more than one statement."""
-
-    def __init__(self, tables: Mapping[str, Sequence[TableInfo]] | None = None,
-                 answers: Mapping[str, QueryResult] | None = None):
-        self._tables = {db: list(found) for db, found in (tables or {}).items()}
-        self.answers = dict(answers or {})
-        self.asked: list[tuple[str, str]] = []
-
-    def databases(self) -> list[str]:
-        return list(self._tables)
-
-    def tables(self, db: str) -> list[TableInfo]:
-        return list(self._tables[db])
-
-    def query(self, db: str, sql: str) -> QueryResult:
-        if db not in self._tables:
-            raise KeyError(db)
-        self.asked.append((db, sql))
-        text = sql.strip().rstrip(';').strip()
-        if not text or ';' in text:
-            raise QueryRefused('not one statement')
-        if text.split()[0].upper() not in READING_WORDS:
-            raise QueryRefused('not a query that only reads')
-        return self.answers.get(sql.strip(), QueryResult((), (), False, 0.0))
-
-
-class FakeDataFiles:
-    """`files`: path in the data folder (with / between folders) → the file's text. Folders come from the paths."""
-
-    def __init__(self, files: Mapping[str, str] | None = None, modified: float = 1_760_000_000.0):
-        self.files = dict(files or {})
-        self.modified = modified
-
-    def list(self) -> list[DataFile]:
-        folders: dict[str, int] = {}
-        for path, text in self.files.items():
-            for parent in PurePosixPath(path).parents:
-                if str(parent) != '.':
-                    folders[str(parent)] = folders.get(str(parent), 0) + len(text.encode())
-        found = [DataFile(folder, size, self.modified, True) for folder, size in folders.items()]
-        found += [DataFile(path, len(text.encode()), self.modified, False) for path, text in self.files.items()]
-        return sorted(found, key=lambda f: f.path)
-
-    def preview(self, path: str) -> str:
-        where = PurePosixPath(path)
-        if where.is_absolute() or '..' in where.parts:
-            raise ValueError(f'{path} is outside the data folder')
-        if any(str(where) in map(str, PurePosixPath(p).parents) for p in self.files):
-            raise ValueError(f'{path} is a folder')
-        if str(where) not in self.files:
-            raise FileNotFoundError(path)
-        return self.files[str(where)]
-
-
-def smoothing_step(ts: float, conf: float | None = 0.9, **change) -> SmoothingStep:
-    """One picture's smoothing for a test: seen (PRESENT) unless `change` says otherwise."""
-    seen = conf is not None
-    step = SmoothingStep(ts=ts, conf=conf, box_seen=seen, votes_yes=int(seen), votes_total=1, seen=seen,
-                         center=(0.5, 0.5) if seen else None, phase='PRESENT' if seen else 'ABSENT', heading=None,
-                         waiting_sec=None)
-    return replace(step, **change)
-
-
-class FakeSmoothingTrace:
-    """`steps`: label → its pictures' smoothing, oldest first."""
-
-    def __init__(self, steps: Mapping[str, Sequence[SmoothingStep]] | None = None):
-        self.steps = {label: list(found) for label, found in (steps or {}).items()}
-
-    def traced_labels(self) -> list[str]:
-        return list(self.steps)
-
-    def trace(self, label: str) -> list[SmoothingStep]:
-        return list(self.steps.get(label, []))
 
 
 class FakeTracePhotos:

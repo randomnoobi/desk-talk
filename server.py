@@ -56,9 +56,9 @@ def settings_lines(config: AppConfig, data_folder: Path | None = None) -> None:
 
 
 def address_lines(config: AppConfig, source_kind: str) -> None:
-    """Where to open the app and how the camera gets started. These lines reach the log file and `docker compose
-    logs`, so they never show the pairing key. The Pi's camera sends its pictures to the Pi's own Desk Talk, so on a
-    computer the lines say where that is (dev.pi_address)."""
+    """Where to open the app: web.public_address when it is set (the Pi), else localhost. These lines reach the log
+    file and `docker compose logs`, so they never show the pairing key. The Pi's camera sends its pictures to the
+    Pi's own Desk Talk, so with the Pi as the camera a computer's lines also say where that is (dev.pi_address)."""
     web = config.web
     if web.public_address:
         say(f'  → Open http://{web.public_address} on your phone or computer\n')

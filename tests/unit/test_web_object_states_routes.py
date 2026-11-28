@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.fakes import FakeFrameSource
 from tests.integration.app_kit import CUP_FAR, DeskRig, changed, desk_config
 from tests.integration.web_kit import ON_THE_WIFI
 from tests.integration.web_kit import web_client as main_client
@@ -16,8 +17,11 @@ ROUTES = ['/api/objects/states?since=0', '/api/objects/smoothing', '/api/objects
 
 @pytest.fixture
 def rig(tmp_path) -> DeskRig:
-    """A desk with a phone camera (so the developer page answers from here) that watched a cup until it appeared."""
-    rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), 'camera', source='phone'))
+    """A desk with a webcam (so the developer page answers from here) that watched a cup until it appeared. The
+    webcam is a fake one the rig sends its pictures to, on the rig's clock, so no real camera is opened."""
+    camera = FakeFrameSource('webcam')
+    rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), 'camera', source='webcam'), source=camera)
+    camera.clock = rig.clock
     rig.watch(rig.config.object_states.appear_sec + 2, CUP_FAR)
     return rig
 

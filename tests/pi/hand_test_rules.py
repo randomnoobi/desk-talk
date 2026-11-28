@@ -77,6 +77,24 @@ def days_gone(before: Iterable[str], after: Iterable[str], *, today: date, keep_
     return gone
 
 
+def newly_broken(before: Mapping[str, Mapping[str, float]], after: Mapping[str, Mapping[str, float]]) -> dict[str, int]:
+    """How many more lines of each event file can't be read now than before the test. Lines an earlier power cut broke
+    stay broken on the card for good, so only these are the test's doing. A file that is new, or shorter than before
+    (the app's clean-up swaps detections.jsonl for a new file every few minutes), counts from 0."""
+    def was(name: str, counts: Mapping[str, float]) -> float:
+        old = before.get(name)
+        return 0 if old is None or counts['lines'] < old['lines'] else old['broken']
+    return {name: int(max(0, counts['broken'] - was(name, counts))) for name, counts in after.items()}
+
+
+def broken_since(files: Mapping[str, Mapping[str, float]], *, since: float) -> dict[str, int]:
+    """The lines that can't be read in each event file last written at `since` or later (by the Pi's clock). For a
+    check after a power cut or a boot, with nothing noted before it: a file an earlier power cut broke was last
+    written long before. A file with no time always counts."""
+    return {name: int(counts['broken']) if counts.get('modified', since) >= since else 0
+            for name, counts in files.items()}
+
+
 def restarted_since(before: Mapping[str, Mapping[str, Any]], now: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """The containers that started again (or are gone) since the note: {service: {started_at, restart_count}}."""
     return [service for service, was in before.items()

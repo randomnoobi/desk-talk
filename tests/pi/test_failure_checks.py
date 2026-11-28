@@ -186,7 +186,9 @@ def test_note_before_a_hand_test(pi: Pi, request: pytest.FixtureRequest):
             'containers': _containers(pi), 'days': _days(pi),
             'database': pi.run(f'test -f {shlex.quote(pi.data_folder())}/object_states.sqlite && echo yes || true')
             .strip() == 'yes',
-            'network_device': pi.run("ip route show default | awk '{print $5; exit}'").strip()}
+            'network_device': pi.run("ip route show default | awk '{print $5; exit}'").strip(),
+            # so only lines the hand test breaks count
+            'data': {'event_files': pi.on_the_pi('data', '--data', pi.data_folder())['event_files']}}
     request.config.cache.set(NOTE_KEY, note)
     print(f"Noted {len(note['days'])} event-log days, the containers' starts and the network on "
           f"{note['network_device']}. Now do the hand test.")
@@ -206,7 +208,7 @@ def test_nothing_deleted_after_a_hand_test(pi: Pi, request: pytest.FixtureReques
     if note['database']:
         assert pi.run(f'test -f {shlex.quote(pi.data_folder())}/object_states.sqlite && echo yes || true').strip(), \
             'the object-state database is gone'
-    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, before=note.get('data'))
 
 
 # ── the network off, with the Pi on ──
@@ -286,7 +288,7 @@ def test_with_the_card_filled(pi: Pi, request: pytest.FixtureRequest):
     restarted = restarted_since(note['containers'], _containers(pi))
     assert restarted == [], f'started again with the card nearly full: {restarted}'
     pictures_arriving(pi, timeout=60)
-    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, before=note.get('data'))
     said = _lens_warning(pi, CARD_REST_WARNING_KEYS if has_space else CARD_WARNING_KEYS, since=note['pi_at'])
     if said is None:
         pytest.skip(f'{free_mb} MB free ({level}) and all good, but it is quiet hours on the Pi, so Lens says '

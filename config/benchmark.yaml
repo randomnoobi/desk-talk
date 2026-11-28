@@ -89,8 +89,7 @@ quick:
   accuracy_share_of_pictures: 0.1
 
 # ── Desk test (uv run deskbench desk prepare, then desk run) ───────
-# Scores every model on desk pictures for Sam's eight kinds of things. See
-# benchmarks/desk-test-design.md for why it works this way.
+# Scores every model on desk pictures for Sam's eight kinds of things.
 desk:
   # Sam's eight kinds of things, and what each set of names calls them:
   #   coco        names of the 80-kind models (yolo11, yolo26)

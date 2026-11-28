@@ -101,7 +101,6 @@ class Step:
     json: Any = None
     data: bytes | None = None
     headers: dict = field(default_factory=dict)
-    server: str = 'main'
 
 
 @dataclass(frozen=True)
@@ -112,7 +111,6 @@ class Case:
                                           # with the id of a picture in the cup's story
     status: int
     desk: str = 'busy'
-    server: str = 'main'                  # the server (web_app/ and the Pi): the only one
     reply: str = JSON
     json: Any = None
     data: bytes | None = None

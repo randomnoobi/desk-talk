@@ -1,17 +1,15 @@
 # Python
 __pycache__/
 *.py[cod]
-.venv/
-venv/
 .venv
 venv
 .env
 *.egg-info/
+.eggs/
 .pytest_cache/
 
 # The pairing key for the camera (made automatically)
 certs/
-.eggs/
 
 # Your own data: event log, habit days, preferences (stays on this computer)
 data/

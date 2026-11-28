@@ -10,7 +10,7 @@ running get web.stop_wait_sec to finish.
 uvicorn logs through the same handlers as the rest of the app (settings → logging), and only failed
 requests are logged (desktalk/web/middleware.py).
 
-Nothing stands in front of these servers (no proxy: on the Pi, Docker hands the port straight to the `app`
+Nothing stands in front of this server (no proxy: on the Pi, Docker hands the port straight to the `app`
 container), so uvicorn's proxy headers are off: X-Forwarded-For and X-Forwarded-Proto are never believed, not even
 from this computer, and who asks is always the connection's own address (the cloud link offers and the developer
 page's "this computer only" both go by it).

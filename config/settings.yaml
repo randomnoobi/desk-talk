@@ -99,7 +99,7 @@ detector:
                               # Pi's detector counts. (A computer gets YOLO from `uv sync --all-packages`, or from
                               # `uv sync --extra computer-detector`.)
   # yolo26m-objv1-150.pt knows 365 kinds of objects (Objects365), including
-  # earphones, keys, pens, watches, glasses and notepaper. The old yolo26n.pt only knew 80.
+  # earphones, keys, pens, watches, glasses and notepaper.
   # Other choices (scripts/download_models.py fetches any of them):
   #   models/yolo26s-objv1-150.pt  faster, a bit less accurate (older laptops; the Pi uses this one)
   #   models/yolo26l-objv1-150.pt  slower, most accurate
@@ -668,8 +668,9 @@ web:
   host: 0.0.0.0               # listen on every network the app is on, so phones and computers on your Wi-Fi can open it
   port: 5000
   public_address: ''          # how other devices reach this app: a name and the port above, like desktalk.local:5000.
-                              # Empty: it is worked out from the Wi-Fi address of the machine the app runs on. The Pi sets it (inside
-                              # Docker that can't be seen), and then no command to start the Pi's camera is shown
+                              # Empty (on a computer): the app says to open it at localhost, and points to the Pi's
+                              # own Desk Talk at dev.pi_address. The Pi sets it to desktalk.local:5000 (from
+                              # raspberry_pi/compose.yaml), and then the app says to open it there
   outside_port: 0             # the port others use, when Docker opens a different one for the port above. 0 = the same
   allowed_hosts: []           # other names this app may be opened under, like desk.example.com behind a reverse proxy.
                               # It always answers at a number address (192.168.1.20), localhost, a name ending in

@@ -11,21 +11,20 @@ from .cases import CASES, SNAPSHOT_KINDS, SSE_MESSAGE_SNAPSHOT
 from .shapes import SNAPSHOT_DIR
 
 
-def covered_routes(server, server_name: str) -> set:
+def covered_routes(server) -> set:
     out = set()
     for c in CASES:
-        if c.server == server_name:
-            route = server.route_for(c.method, c.path.format(snapshot_id='abc123', story_photo_id='abc123'))
-            if route is None:
-                assert c.status == 404, f'{c.id}: {c.method} {c.path} matches no route but expects {c.status}'
-            else:
-                out.add(route)
+        route = server.route_for(c.method, c.path.format(snapshot_id='abc123', story_photo_id='abc123'))
+        if route is None:
+            assert c.status == 404, f'{c.id}: {c.method} {c.path} matches no route but expects {c.status}'
+        else:
+            out.add(route)
     return out
 
 
 def test_every_main_server_route_has_a_case(desks):
     server = desks('fresh').main
-    missing = server.routes() - covered_routes(server, 'main')
+    missing = server.routes() - covered_routes(server)
     assert not missing, 'No case in cases.py for: ' + ', '.join(f'{m} {r}' for m, r in sorted(missing))
 
 

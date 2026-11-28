@@ -3,11 +3,11 @@
 Finds good YOLO models for the Raspberry Pi. It runs every combination in
 [`config/benchmark.yaml`](../config/benchmark.yaml) on this computer and on the
 Pi, measures how fast and how accurate each one is, and keeps the results in
-[`results/`](results/) in git, so we can compare runs over time.
+`results/` on your computer (not in git), so you can compare runs over time.
 
 The **desk test** (below) scores every model on desk photos for the eight kinds of
 things on Sam's desk, and the report names **three picks to try**: fast enough on
-the Pi, and best on the desk. Why it works this way: [desk-test-design.md](desk-test-design.md).
+the Pi, and best on the desk.
 
 What gets tried (change it in `config/benchmark.yaml`):
 
@@ -97,7 +97,7 @@ Needs 64-bit Raspberry Pi OS and about 3 GB free.
    converting the others on the Pi is slow. Put in your Pi's address:
 
    ```bash
-   uv sync --group words && uv run deskbench prepare && rsync -av ../models/bench/ pi@raspberrypi.local:desk-talk/models/bench/
+   uv sync --group words && uv run deskbench prepare && rsync -av ../models/bench/ <your user>@desktalk.local:desk-talk/models/bench/
    ```
 
 4. **On the Pi**, build the image (once, and again whenever `uv.lock` changes; takes a while):
@@ -134,19 +134,19 @@ Needs 64-bit Raspberry Pi OS and about 3 GB free.
    docker compose run --rm bench run --resume results/pi/<the run>.csv
    ```
 
-## Recording the results on GitHub
+## Bringing the Pi's results back
 
 Each run adds `results/<device>/<run>.csv` (the numbers) and `<run>.json` (the
-machine, software versions, commit and settings it ran with).
+machine, software versions, commit and settings it ran with). They stay out of git.
 
-**On your Mac**, fetch the Pi's results, rebuild the summary and commit:
+**On your Mac**, fetch the Pi's results and rebuild the summary:
 
 ```bash
-rsync -av pi@raspberrypi.local:desk-talk/benchmarks/results/pi/ results/pi/
+rsync -av <your user>@desktalk.local:desk-talk/benchmarks/results/pi/ results/pi/
 ```
 
 ```bash
-uv run deskbench report && git add results && git commit -m "Add Pi benchmark results" && git push
+uv run deskbench report
 ```
 
 ## Desk test
@@ -165,8 +165,9 @@ speed needs the Pi.
   saying what's in each one.
 - **Score:** for each picture and kind, did the model find it? A kind's score = found
   rate × (1 − false alarms), and the desk score is the average over the kinds. "Found"
-  uses the app's own rule for how sure a model must be (`agents.min_confidence`,
-  0.55 for bottles). A kind a model has no name for (yolo11 and AirPods) scores 0.
+  uses the app's own rule for how sure a model must be: the sensitivity step the app
+  starts on (`agents.sensitivity_steps` at `agents.sensitivity_default`), or a character's
+  own `min_confidence` in `config/agents.yaml` when that is stricter. A kind a model has no name for (yolo11 and AirPods) scores 0.
 
 **On your Mac**, in `desk-talk/benchmarks` (the first line only once, for yoloe):
 
@@ -202,9 +203,8 @@ What the desk CSV has, per combination:
 
 ### Adding photos of your own desk
 
-1. **On your Mac**, start the app (`python server.py` in `desk-talk`), and on the Pi
-   the camera command it prints.
-2. **On your Mac**, watch the live picture at `http://localhost:5000/api/video_feed_raw`.
+1. Start the Pi, so its camera sends pictures to the Pi's own Desk Talk.
+2. **On your Mac**, watch the live picture at `http://desktalk.local:5000/api/video_feed_raw`.
 3. **On your Mac**, in `desk-talk`, save a picture each time you press Enter:
 
    ```bash
@@ -212,7 +212,7 @@ What the desk CSV has, per combination:
    ```
 
    ```bash
-   n=1; while true; do f=desk_$(printf %02d $n).jpg; echo -n "Set up picture $n, then press Enter (Ctrl+C to stop) "; read; if curl -sf http://localhost:5000/api/latest_frame_raw/0 -o data/bench/desk-photos/$f; then echo "saved $f"; n=$((n+1)); else echo "no picture yet: is the Pi sending?"; fi; done
+   n=1; while true; do f=desk_$(printf %02d $n).jpg; echo -n "Set up picture $n, then press Enter (Ctrl+C to stop) "; read; if curl -sf http://desktalk.local:5000/api/latest_frame_raw/0 -o data/bench/desk-photos/$f; then echo "saved $f"; n=$((n+1)); else echo "no picture yet: is the Pi sending?"; fi; done
    ```
 
    Start at a higher `n` to add to pictures you already have.

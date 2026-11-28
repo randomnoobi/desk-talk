@@ -5,7 +5,7 @@
 Every day, I sit down at my desk to work, and before I know it, my workspace becomes a mess. I spend time cleaning it up, only for the same thing to happen again the next day. Eventually, I realized that the solution wasn't to clean my desk more often, but to fundamentally change the way I work. Inspired by Andrew Huberman's book *Protocols*, I created DeskTalk, a project designed to help people develop better habits and build a healthier, more productive relationship with their workspace.
 
 
-### Architecture Digrams
+### Architecture Diagrams
 
 #### The Whole System
 <img width="3470" height="1152" alt="DeskTalk-Whole System Diagram" src="https://github.com/user-attachments/assets/73466d1e-46ca-4456-a94b-aa97d7726391" />
@@ -110,7 +110,7 @@ How I fixed it:
 - False safety alerts. A drink behind the laptop looked like it was next to it, and an arm close to the lens looked like a cat. Danger zones now go by where things sit on the desk. A pet only counts when the detector is at least 80% sure in 5 of the last 7 pictures.
 - The first model failed on every picture. The detector loaded every model as "detect", but this one was a "segment" model. It now reads the model's type from the file the conversion writes.
 - Docker's memory limits did nothing. The Pi started with memory limits turned off. I changed a boot setting, and now a container that uses too much memory gets stopped.
-The camera broke after a power cut. The Pi can number the camera's devices differently at each boot. A boot service now writes the current numbers before the containers start.
+- The camera broke after a power cut. The Pi can number the camera's devices differently at each boot. A boot service now writes the current numbers before the containers start.
 - A wrong clock after a power cut. The Pi has no clock battery, so it can start days behind. Desk Talk now starts every object over when the clock is behind, and it never deletes anything by date until the clock has been set from the internet.
 - A full SD card. I gave Desk Talk its own fixed 8 GB space on the card so it keeps saving even when the rest is full. A 6-hour run with the card nearly full passed.
 
@@ -124,7 +124,7 @@ The camera broke after a power cut. The Pi can number the camera's devices diffe
 
 #### Developer panel
 
-I built a developer page at /dev/ so I could see inside the app while it runs. It has seven tabs:
+I built a developer page at /dev/ so I could see inside the app while it runs. It has eight tabs:
 
 - Checks: runs all the tests from the browser and shows each one pass or fail.
 - Live: shows each object's state and a chart of its smoothing (confidence, the vote and the wait). This is how I found the phantom glasses and the fake sips.

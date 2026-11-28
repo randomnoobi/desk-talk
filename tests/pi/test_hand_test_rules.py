@@ -8,10 +8,12 @@ import pytest
 
 from tests.pi.hand_test_rules import (
     StatusLine,
+    broken_since,
     card_level,
     clock_distrusted,
     days_gone,
     longest_quiet_sec,
+    newly_broken,
     note_problem,
     parse_status_lines,
     restarted_since,
@@ -207,3 +209,41 @@ def test_a_job_whose_next_run_is_far_past_its_interval_is_stuck():
 
 def test_an_app_that_does_not_answer_has_no_jobs_to_be_stuck():
     assert stuck_jobs(None, slack_sec=60) == []
+
+
+# ── newly_broken: only the damage a test did itself counts ──
+def test_lines_already_broken_before_the_test_do_not_count():
+    before = {'events/2026-11-26/events.jsonl': {'lines': 1300, 'broken': 3}}
+    after = {'events/2026-11-26/events.jsonl': {'lines': 1300, 'broken': 3}}
+    assert newly_broken(before, after) == {'events/2026-11-26/events.jsonl': 0}
+
+
+def test_lines_broken_during_the_test_count_in_old_and_new_files():
+    before = {'events/a.jsonl': {'lines': 10, 'broken': 3}}
+    after = {'events/a.jsonl': {'lines': 12, 'broken': 4}, 'events/b.jsonl': {'lines': 5, 'broken': 2}}
+    assert newly_broken(before, after) == {'events/a.jsonl': 1, 'events/b.jsonl': 2}
+
+
+def test_a_file_the_app_replaced_with_a_shorter_one_counts_from_nothing():
+    """The app's clean-up swaps detections.jsonl for a new, shorter file every few minutes: the old file's broken
+    lines must not hide new ones in the new file."""
+    before = {'events/d/detections.jsonl': {'lines': 900, 'broken': 2}}
+    after = {'events/d/detections.jsonl': {'lines': 40, 'broken': 2}}
+    assert newly_broken(before, after) == {'events/d/detections.jsonl': 2}
+
+
+def test_fewer_broken_lines_than_before_is_never_less_than_none():
+    before = {'events/a.jsonl': {'lines': 10, 'broken': 3}}
+    after = {'events/a.jsonl': {'lines': 11, 'broken': 1}}
+    assert newly_broken(before, after) == {'events/a.jsonl': 0}
+
+
+# ── broken_since: after a power cut, only files written around this boot count ──
+def test_files_last_written_long_before_this_boot_do_not_count():
+    files = {'events/old/events.jsonl': {'lines': 1300, 'broken': 3, 'modified': 1_000.0},
+             'events/new/events.jsonl': {'lines': 50, 'broken': 1, 'modified': 9_000.0}}
+    assert broken_since(files, since=5_000.0) == {'events/old/events.jsonl': 0, 'events/new/events.jsonl': 1}
+
+
+def test_a_file_with_no_time_always_counts():
+    assert broken_since({'events/a.jsonl': {'lines': 5, 'broken': 2}}, since=5_000.0) == {'events/a.jsonl': 2}

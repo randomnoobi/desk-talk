@@ -19,7 +19,7 @@ from desktalk.bootstrap import DeskTalk
 from desktalk.domain import BBox, Detection, PiHealth, PiLogSource, TestItem
 from desktalk.web.app import create_app
 from tests.characterization.client import WebClient
-from tests.fakes import FakePiLog, FakePiStatsLink, FakeTestRunner
+from tests.fakes import FakeFrameSource, FakePiLog, FakePiStatsLink, FakeTestRunner
 from tests.fakes.system import PHOTO_BYTES, PHOTO_ID
 from tests.integration.app_kit import CUP_FAR, DeskRig, changed, desk_config, pi_camera
 from tests.integration.web_kit import ON_THE_WIFI, THIS_COMPUTER
@@ -86,13 +86,22 @@ def settle_sec(rig: DeskRig) -> float:
     return rig.config.object_states.appear_sec + 2
 
 
+def webcam_rig(tmp_path, **build_kw: Any) -> DeskRig:
+    """A desk whose camera is a webcam (settings → camera.source), so it isn't the Pi somewhere else. The webcam is
+    a fake one the rig sends its pictures to, on the rig's clock, so no real camera is opened."""
+    camera = FakeFrameSource('webcam')
+    rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), 'camera', source='webcam'), source=camera,
+                  **build_kw)
+    camera.clock = rig.clock
+    return rig
+
+
 @pytest.fixture
 def rig(tmp_path) -> DeskRig:
     """A desk that watched a cup and a pen long enough for both to appear, with a fake test runner and a fake
-    Pi log reader. Its camera is the phone, so the Live tab's routes answer from here (the Pi is never asked)."""
-    rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), 'camera', source='phone'),
-                  test_runner=FakeTestRunner(TESTS), pi_log=FakePiLog(PI_LOGS, PI_PRINTS),
-                  pi_stats_link=FakePiStatsLink(problem='it should not be asked'))
+    Pi log reader. Its camera is a webcam, so the Live tab's routes answer from here (the Pi is never asked)."""
+    rig = webcam_rig(tmp_path, test_runner=FakeTestRunner(TESTS), pi_log=FakePiLog(PI_LOGS, PI_PRINTS),
+                     pi_stats_link=FakePiStatsLink(problem='it should not be asked'))
     rig.watch(settle_sec(rig), CUP_FAR, PEN)
     return rig
 
@@ -369,12 +378,14 @@ def test_live_routes_ask_the_pi_when_it_is_the_camera(tmp_path):
     assert (link.asked_traces, link.asked_stories, link.asked_photos) == (['cup', 'pen/pencil'], ['cup'], [PHOTO_ID])
 
 
-@pytest.mark.parametrize('section, setting, value', [('web', 'public_address', 'desktalk.local:5000'),
-                                                     ('camera', 'source', 'phone')],
-                         ids=['on the Pi itself', 'with a phone camera'])
-def test_live_routes_answer_from_here_on_the_pi_and_with_another_camera(tmp_path, section, setting, value):
+@pytest.mark.parametrize('webcam', [False, True], ids=['on the Pi itself', 'with a webcam'])
+def test_live_routes_answer_from_here_on_the_pi_and_with_another_camera(tmp_path, webcam):
     link = FakePiStatsLink(problem='it should not be asked')
-    rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), section, **{setting: value}), pi_stats_link=link)
+    if webcam:
+        rig = webcam_rig(tmp_path, pi_stats_link=link)
+    else:
+        rig = DeskRig(tmp_path, config=changed(desk_config(tmp_path), 'web', public_address='desktalk.local:5000'),
+                      pi_stats_link=link)
     rig.watch(settle_sec(rig), CUP_FAR)
     client = web_client(rig.app)
     for path in LIVE_JSON_ROUTES:
