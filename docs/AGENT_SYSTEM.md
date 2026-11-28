@@ -1,54 +1,22 @@
-# Agent System: who's in the chat, and how they talk
+# Agent System: how the characters work in the code
 
-## Agents come and go with the objects
+Who the characters are, when they join and leave, and how they get along is in [CHARACTERS.md](CHARACTERS.md).
+This page is the code side.
 
-Nobody is in the group chat when Desk Talk starts. The roster
-(Roster, desktalk/core/agents/roster.py) listens to the detection events on the event stream:
+## Joining, leaving and profiles
 
-- When an object has been seen for agents.join_after_sec (3 s), its agent joins ("Cup joined the chat")
-  and then says hello (hello: in config/agents.yaml).
-- When it has been missing for agents.leave_after_sec (45 s), the chat shows "Cup left the chat". Its
-  1-on-1 chat stays in the sidebar, greyed out, so you can still read it.
-- person, furniture and the desk itself never join (ignore: in config/agents.yaml).
-- Once desk corners are marked (Settings → Desk edges), only things on the desk can join.
+- The roster (Roster, desktalk/core/agents/roster.py) listens to the detection events on the event stream. An
+  object joins once it has stayed in view, sure enough, for its sensitivity step's join_after_sec
+  (agents.sensitivity_steps), and leaves after agents.leave_after_sec (2 minutes) gone. A few missed pictures don't
+  make it leave (PresenceTracker, desktalk/core/agents/presence.py). The roster puts AgentJoined and AgentLeft
+  events back on the event stream; the message generator turns them into the join and leave notes, and the event
+  log keeps them.
 - If the camera stops, nobody leaves: no pictures means no events, and Lens says the camera is off.
-
-Short sightings don't count. An object has to stay in view for the whole join
-time, and a few missed pictures don't make it leave (PresenceTracker,
-desktalk/core/agents/presence.py). The roster puts AgentJoined and AgentLeft
-events back on the event stream; the message generator turns them into the
-join and leave notes, and the event log keeps them.
-
-The detection events look the same whether the objects were found on the Pi
-(by its detector container) or on your computer.
-
-## Profiles (config/agents.yaml)
-
-A profile gives an object its name, look and personality. Several detector words
-can share one agent: laptop, keyboard, mouse and tv are all Computer.
-ProfileBook (desktalk/core/agents/profiles.py) reads the file and answers
-"which agent is this detector word?" (for_label).
-
-- Computer (Monty): Detector words (some): laptop, keyboard, mouse, tv. Speaks for: breaks, screens. Tracker: breaks
-- Cup (Glug): Detector words (some): cup, bottle, mug, wine glass. Speaks for: hydration. Tracker: hydration
-- Snack (Munch): Detector words (some): banana, apple, pizza, chips…. Speaks for: food. Tracker: food
-- Book (Sheets): Detector words (some): book, notepaper, folder. Speaks for: tasks. Tracker: to-do list
-- Phone (Buzz): Detector words (some): cell phone. Speaks for: phone-free time. Tracker: phone-free
-- Lamp: Detector words (some): lamp. Speaks for: light. Tracker: light
-- AirPods, Headphones, Keys, Cable (Zip), Sprout, Pen, Watch, Glasses, Scissors, Power Bank (Surge): Detector words
-  (some): …
-
-Only Computer, Cup, Phone, Snack and Book join the chat (agents.can_join in config/settings.yaml),
-and only once the camera has been sure enough of one for long enough. The Sensitivity slider in the app's
-Settings picks the step (agents.sensitivity_steps). Everything else (glasses, scissors, keys, a stapler…)
-is turned away, and the developer page's trace says so. Those things still count for the desk warnings: the
-roster keeps a second list of everything on the desk (DeskScene.on_desk()), and the warnings read that one.
-
-Lens is the camera (Lens, desktalk/core/chat/workers/lens.py), and it is always in the chat.
-It speaks about the camera view (dark, blurry, the Pi stopped sending) and about the Pi
-itself (running hot, its clock off, its own detector off). It says habit reminders
-when no agent that speaks for that habit is on the desk, and gives the desk warnings nobody in the chat can
-give ("Heads up: scissors next to the cell phone"). Lens never uses the AI.
+- The roster also keeps a second list of everything on the desk, chat or not (DeskScene.on_desk()), which the desk
+  warnings read.
+- ProfileBook (desktalk/core/agents/profiles.py) reads config/agents.yaml and answers "which agent is this
+  detector word?" (for_label). Several words can share one agent: laptop, keyboard, mouse and tv are all Computer.
+- Lens (desktalk/core/chat/workers/lens.py) is always in the chat and never uses the AI.
 
 ## When agents talk
 
@@ -72,7 +40,8 @@ Every message goes out through the message hub (MessageHub,
 desktalk/core/chat/message_hub.py) to every open app page, over Server-Sent Events
 (GET /api/events). The hub also keeps the recent messages for a page that opens later
 (GET /api/messages/recent). Warnings, habit reminders and the sips the camera saw first pass through
-DesktopAlerts, which also shows them as Mac notifications (the notifications section of the settings).
+DesktopAlerts (desktalk/core/chat/desktop_alerts.py), which also pops them up as the computer's own
+notifications and, once NTFY_TOPIC is set, sends ready-made words to your phone (see [NOTIFICATIONS.md](NOTIFICATIONS.md)).
 
 HabitReminders, Lens, IdleChat, LostItems and DailySummary are
 background jobs (PeriodicWorkers) run by the Supervisor. If one round fails (say, the AI

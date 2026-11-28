@@ -6,7 +6,7 @@ label sets. COCO's labels are complete for its 80 kinds; LVIS knows far more kin
 (earphones, some trash) but doesn't check every kind in every photo. So for each
 photo and each of Sam's kinds the right answer is "there", "not there" or "unknown",
 and unknown is never scored. Scenes (covering, busy, ...) are worked out from the
-LVIS boxes. See benchmarks/desk-test-design.md.
+LVIS boxes.
 
 Sam's own photos: data/bench/desk-photos/labels.yaml lists what's in each one;
 anything not listed is not there.

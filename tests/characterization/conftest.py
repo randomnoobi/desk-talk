@@ -84,9 +84,6 @@ class Desk:
         self.detector = detector
         self.main = WebClient.main_server(app)
 
-    def server(self, name: str) -> WebClient:
-        return {'main': self.main}[name]
-
     def watch(self, seconds: float, objects=()) -> None:
         """The camera takes pictures (camera.fps a second) of `objects` and a person, and the app looks at
         each one as it arrives."""

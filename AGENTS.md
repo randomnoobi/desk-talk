@@ -5,7 +5,7 @@ What the app does and how it fits together: [README.md](README.md), [docs/ARCHIT
 ## How to work
 - **Before making a plan:** read the code the change will touch and find where the new pieces should plug in. Name those files and functions in the plan.
 - **When carrying out a plan:** split the work into pieces that don't depend on each other and give each piece to its own subagent, all started at once. Use as many subagents as the plan allows, but never let two of them edit the same file.
-- **Test first:** write a failing unit test, then the code that makes it pass. While working, run only the tests for the code you changed (e.g. `python -m pytest tests/test_<name>.py`). Run the full fast suite, plus the `slow` tests if you changed detection, once at the very end before opening the PR.
+- **Test first:** write a failing unit test, then the code that makes it pass. While working, run only the tests for the code you changed (e.g. `uv run pytest tests/unit/test_<name>.py`). Run the full fast suite, plus the `slow` tests if you changed detection, once at the very end before opening the PR.
 - **When the code is done:** open a PR, then start a subagent to review it with `/code-review high <PR number>`.
 - **After the review:** start another subagent to fix what the review found, and give it the review comments. Then re-run the tests and push the fixes to the same PR.
 
@@ -53,7 +53,7 @@ Desk Talk runs entirely on the Pi, in Docker; see [raspberry_pi/README.md](raspb
   - An AI on the user's own computer (Ollama) gets chat and the words the characters say by themselves (reminders, small talk, the recap), so to-do text may go to it. Only when the user also sets `llm.ai_on_my_computer: true`; any other `llm.ai_url` gets only chat the user asked for.
   - Chat the user has turned on may pass through their cloud server, never stored or logged there. Reminders, small talk and the recap don't go through the cloud server.
   - The notifications the Pi would say out loud (warnings, reminders, sips the camera saw) may go to the user's phone through ntfy (`desktalk/adapters/notify/ntfy.py`), never a to-do's text: a to-do reminder goes as a fixed line from `config/prompts.yaml`. Only when the user sets `NTFY_TOPIC` (a secret, in `.env` or `raspberry_pi/.env`, never YAML or the log).
-- Code gets to the Pi with `bash raspberry_pi/update.sh` on the Pi, which runs `git pull` and then rebuilds with `docker compose up -d --build`. A new Pi gets it with `bash raspberry_pi/install.sh`, one command that replaces the old apt, systemd and `--server` / `--key` by-hand steps.
+- Code gets to the Pi with `bash raspberry_pi/update.sh` on the Pi, which runs `git pull` and then rebuilds with `docker compose up -d --build`. A new Pi gets it with `bash raspberry_pi/install.sh`, one command.
 - Agents run things on the Pi with `ssh pi`, using a key login only. Never type or write down the Pi's password anywhere. If the key login fails, stop and ask the user.
 - A Pi change isn't finished until its real-Pi checks pass (`DESKTALK_PI=pi uv run pytest -m pi`, and any command the task names, run over `ssh pi`). Paste the output into the PR. Don't say a Pi change works without that. Label each command you give the user **on the Pi** or **on your Mac**.
 

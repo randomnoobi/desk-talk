@@ -10,13 +10,9 @@ from tests.fakes.clock import FakeClock
 from tests.fakes.demo import RecordingCameraWarnings, RecordingFirer, RecordingHabitLog, RecordingReminders
 from tests.fakes.desk import FakeCharacterMemory, FakeDeskScene, FakeLivePictures, FakePhotoAlbum, FakeSafetyBoard
 from tests.fakes.dev import (
-    FakeDatabaseBrowser,
-    FakeDataFiles,
     FakePiLog,
-    FakeSmoothingTrace,
     FakeTestRunner,
     FakeTracePhotos,
-    smoothing_step,
 )
 from tests.fakes.health import FakeDetectionTimes, FakeDiskSpace, FakeHealthCheck
 from tests.fakes.parts import (
@@ -48,11 +44,10 @@ from tests.fakes.views import (
     FakeTodoList,
     StaticRoster,
 )
-from tests.fakes.vision import FakeDeskRules, FakePhotoTaker, FakePictureTools, plain_desk_rules
+from tests.fakes.vision import FakePhotoTaker, FakePictureTools, plain_desk_rules
 
 __all__ = [
-    'FakeCameraHealth', 'FakeCharacterMemory', 'FakeChatModel', 'FakeChatVoice', 'FakeClock', 'FakeDatabaseBrowser',
-    'FakeDataFiles', 'FakeDeskRules', 'FakeSmoothingTrace', 'FakeTestRunner', 'smoothing_step',
+    'FakeCameraHealth', 'FakeCharacterMemory', 'FakeChatModel', 'FakeChatVoice', 'FakeClock', 'FakeTestRunner',
     'FakeDeskScene', 'FakeDeskStatus', 'FakeDetector', 'FakeFrameSource', 'FakeHabits', 'FakeLivePictures',
     'FakeObjectStates', 'FakePainter', 'FakePhotoAlbum', 'FakePhotoTaker', 'FakePi', 'FakePictureCheck',
     'FakePictureTools', 'FakePreferences', 'FakeProfiles', 'FakeRuleNudges', 'FakeSafetyBoard', 'InMemoryEventStore',

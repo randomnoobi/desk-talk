@@ -49,7 +49,7 @@ the page (npm test and npm run build in dev_ui/).
 - tests/contracts/: one test suite per interface; the fake and every real version must pass the same one
 - tests/integration/: the whole app built by desktalk/bootstrap.py with a fake detector and a fake AI: pictures
   through the whole pipeline, the web API, background jobs
-- tests/characterization/: every route of both web servers: status code, headers and JSON shape, saved in
+- tests/characterization/: every route of the main server: status code, headers and JSON shape, saved in
   snapshots/. A route without a case fails the tests
 - tests/slow/: the real model: the ncnn model finds the same objects as the .pt, and the detector service with a
   real model (-m slow)
@@ -153,7 +153,9 @@ desk-talk/
 ├── dev_ui/                   # the developer page at localhost:5000/dev/ (Vite + React + TypeScript; dev_ui/README.md)
 ├── models/                   # YOLO model files (downloaded, not uploaded)
 ├── tests/                    # unit, contracts, integration, characterization, slow, docker, e2e, pi; fakes/, e2e_kit/
-├── scripts/                  # download_models.py, link_cloud.py, camera_preview.py, yolo_webcam_detect.py, capture_app_screenshots.py
+├── scripts/                  # download_models.py, link_cloud.py, backup_pi.sh, install_weekly_backup.sh, pi_logs.sh, camera_preview.py, yolo_webcam_detect.py, capture_app_screenshots.py
+├── hardware/                 # the Pi's 3D-printed tripod mount (made by make_mount.py in Blender)
+├── reports/                  # the Desk Talk cover picture
 ├── docs/                     # the guides: API.md, RUNBOOK.md, ARCHITECTURE.md, CHARACTERS.md ...
 └── data/                     # event log, habit days, preferences, log files (made when it runs, not uploaded; on the Pi it's the app container's data folder)
 ```

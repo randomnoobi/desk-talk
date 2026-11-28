@@ -1,10 +1,11 @@
-"""Fakes for the picture tools, the photo taker and the desk rules. No OpenCV: pictures are plain numpy arrays."""
+"""Fakes for the picture tools and the photo taker, and a plain set of desk rules. No OpenCV: pictures are plain
+numpy arrays."""
 
 from __future__ import annotations
 
 import math
 import struct
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -114,45 +115,3 @@ def plain_desk_rules(**changes: Any) -> DeskRules:
         desk_border_share=0.03, footprint_share=0.25, footprint_min_px=12,
     )
     return replace(rules, **changes)
-
-
-class FakeDeskRules:
-    """Implements DeskRulesView (and DeskLayout) over plain_desk_rules(), keeping saves in `saved`."""
-
-    def __init__(self, rules: DeskRules | None = None, *, max_corners: int = 12):
-        self._built_in = rules or plain_desk_rules()
-        self._max_corners = max_corners
-        self.saved: dict[str, Any] | None = None
-        self._current = self._built_in
-
-    @property
-    def current(self) -> DeskRules:
-        return self._current
-
-    @property
-    def loaded(self) -> bool:
-        return self.saved is not None
-
-    def has_outline(self) -> bool:
-        return bool(self._current.outline)
-
-    def save(self, changes: Mapping[str, Any]) -> None:
-        self.saved = {**(self.saved or {}), **changes}
-        corners = tuple((float(x), float(y)) for x, y in self.saved.get('desk_outline') or [])
-        outline = corners if len(corners) >= 3 else ()
-        self._current = replace(self._built_in, outline=outline)
-
-    def clean_outline(self, points: Any) -> list[list[float]]:
-        try:
-            corners = [[min(1.0, max(0.0, float(x))), min(1.0, max(0.0, float(y)))] for x, y in (points or [])]
-        except (TypeError, ValueError):
-            raise ValueError('desk_outline must be a list of [x, y] points') from None
-        if corners and len(corners) < 3:
-            raise ValueError('Mark at least 3 corners of the desk')
-        return corners[:self._max_corners]
-
-    def for_settings_page(self) -> dict[str, Any]:
-        saved = self.saved or {}
-        return {'loaded': self.loaded, 'desk_outline': saved.get('desk_outline', []),
-                'danger_zones': saved.get('danger_zones', {}), 'edge_proximity': saved.get('edge_proximity', {}),
-                'chain_reaction': saved.get('chain_reaction', {}), 'temporal': saved.get('temporal', {})}

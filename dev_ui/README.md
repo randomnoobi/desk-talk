@@ -7,7 +7,7 @@ It only answers requests from this computer.
 It's a small Vite + React + TypeScript app. The app page itself (`web_app/`) stays plain JavaScript.
 You need Node 22 (it comes with npm).
 
-## The seven tabs
+## The eight tabs
 
 - **Checks**: **Run everything** runs each step in `dev.checks` (the fast tests, the lint, the type check)
   one after the other. Below it, every test as folder → file → test, with a search box and a **Run** button

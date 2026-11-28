@@ -45,7 +45,7 @@ async function wait(ms: number) {
 }
 
 describe('App', () => {
-  it('shows the seven tabs once the settings are in, and switches between them', async () => {
+  it('shows the eight tabs once the settings are in, and switches between them', async () => {
     vi.useFakeTimers()
     window.location.hash = ''
     fakeServer()

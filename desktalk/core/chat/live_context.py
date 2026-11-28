@@ -88,7 +88,7 @@ def build_live_context(scene: DeskScene, safety: SafetyBoard, *, profiles: Profi
     if vision_seen:
         lines.append(w.vision_pass.format(labels=', '.join(vision_seen)))
     if recent:
-        # Says "last N" (kept) but lists fewer (shown), as the old app did.
+        # Says "last N" (how many are kept) but lists only the newest few of them (how many are shown).
         lines.append(w.recent.format(count=len(recent)))
         for ev in last(recent, chat.recent_events_shown):
             age = format_duration(now - ev['time'])

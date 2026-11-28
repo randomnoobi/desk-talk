@@ -20,14 +20,11 @@ from desktalk.config import (
     RiskWeights,
 )
 from desktalk.config.habits import _ComputerZone
-from desktalk.config.prompts import (
-    ByCamera,
-    HabitAreas,
-)
+from desktalk.config.prompts import HabitAreas
 from desktalk.core.habits.habit_days import HabitDay
 from desktalk.core.habits.sun_times import SunTimes
 from desktalk.core.habits.tracker import DayTimes
-from desktalk.domain.dev import DataFile, PiLogLine, PiLogPage, QueryResult, RunStatus, SmoothingStep, TestOutcome
+from desktalk.domain.dev import DataFile, PiLogPage, QueryResult, RunStatus, SmoothingStep, TestOutcome
 from desktalk.domain.events import AgentLeft, Compaction, DetectionEvent
 from desktalk.domain.system_stats import (
     Cooling,
@@ -48,11 +45,12 @@ from desktalk_shared.wire import PiHealth
 _ = (
     # Settings read by name with getattr (the risk score adds up each weight, Lens looks up each wait).
     RiskWeights.edge_warning, RiskWeights.zone_intrusion, RiskWeights.repeated_intrusion,
-    LensWaits.covered, LensWaits.dark, LensWaits.blurry,
+    LensWaits.dark, LensWaits.blurry,
     # Request fields read through model_dump().
     PreferenceChanges.quiet_enabled, PreferenceChanges.quiet_start_hour, PreferenceChanges.quiet_end_hour,
     PreferenceChanges.sensitivity, PreferenceChanges.auto_sensitivity,
-    # Event and status fields the web page (web_app/app.js) reads from the JSON.
+    # Event fields only written to the event log (nothing reads them back yet), and the Pi's health field the
+    # developer page reads from the JSON (dev_ui/src/health.ts and dev_ui/src/tabs/Storage.tsx).
     AgentLeft.stayed_sec, Compaction.from_ts, PiHealth.last_cleanup_ts,
     # Written to the picture log to show where the detector ran (pi or computer); the tests check it to tell a Pi
     # detection from one done here.
@@ -66,8 +64,6 @@ _ = (
     # Keys of the sunrise / sunset and day-times dicts, read by name (tracker.day_times, today()['times']).
     # (TypedDicts have no attributes, hence the casts.)
     cast(Any, SunTimes).sunrise, cast(Any, SunTimes).estimated, cast(Any, DayTimes).sunrise_ts,
-    # Lens's words for a lost webcam: read with model_dump().get(camera) in desktalk/core/vision/camera_health.py.
-    ByCamera.webcam,
     # Reply fields the app page (web_app/app.js) reads from the JSON of GET /api/ui_settings.
     UiPage.log_shown, UiPage.photos_shown,
     UiSettings.lens_card, UiSettings.chat_reply_timeout_ms,
@@ -98,8 +94,8 @@ _developer_page = (
     # Plain data the /api/dev routes send as JSON (dataclasses.asdict) and only dev_ui/ reads.
     RunStatus.output_end, SmoothingStep.votes_yes, SmoothingStep.votes_total, SmoothingStep.waiting_sec,
     QueryResult.truncated, QueryResult.took_ms, DataFile.modified,
-    # The Pi log tab's lines and page, sent as JSON by GET /api/dev/pi_log (dataclasses.asdict) and read by dev_ui/.
-    PiLogLine.at, PiLogPage.retry_at,
+    # The Pi log tab's page, sent as JSON by GET /api/dev/pi_log (dataclasses.asdict) and read by dev_ui/.
+    PiLogPage.retry_at,
 )
 
 # The event log's own tests and the whole-app tests read the pictures it hasn't compacted yet (no route sends them).
@@ -111,7 +107,7 @@ _ = TestOutcome.duration_sec
 _ = _NoRedirects.redirect_request
 # The habit day's tally of the Demo tab's pretend sips: tracker.log() writes it into the day file, and the cloud sender
 # reads it back by name from the saved day (desktalk/core/cloud/uploader.py: PRETEND) to leave those sips out.
-_ = (HabitDay.demo_sips, HabitDay.demo_water_ml)
+_ = HabitDay.demo_sips
 
 # The in-memory store is what the cloud server's fast tests use (tests/fakes/cloud.py); the server itself uses Postgres.
 _ = MemoryStore

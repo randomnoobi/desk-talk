@@ -68,6 +68,7 @@ anyone who can join it can open the page. More in [docs/ARCHITECTURE.md](docs/AR
 | Page | What's in it |
 |---|---|
 | [CHARACTERS.md](docs/CHARACTERS.md) | who joins the chat and when, their personalities, Lens, and how they get along |
+| [AGENT_SYSTEM.md](docs/AGENT_SYSTEM.md) | the characters in the code: who talks when, when the AI is down, prompts and action tags |
 | [HABITS.md](docs/HABITS.md) | the habits from *Protocols* and what the desk does for each, and to-dos |
 | [APP.md](docs/APP.md) | the app page, the event log, desk edges, the demo and the design principles |
 | [NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | the speaker and phone notifications |

@@ -57,7 +57,7 @@ class FakeDetector:
 
 class FakeFrameSource:
     """A camera the test controls. add(picture) is a new picture from the camera; push(jpeg) is an
-    upload (like the Pi or phone). Only the newest picture is kept, like the real ones."""
+    upload (like the Pi). Only the newest picture is kept, like the real ones."""
 
     def __init__(self, kind: str = 'fake', clock=None):
         self.kind = kind
@@ -137,7 +137,6 @@ class InMemoryEventStore:
     def __init__(self):
         self._events: dict[str, list[dict]] = {}
         self._detections: dict[str, list[dict]] = {}
-        self.compactions = 0
         self.folder = Path('in memory')
         self.last_compaction: dict[str, Any] | None = None
         self._presence: dict[str, list[dict]] = {}        # compacted intervals, by day
@@ -178,7 +177,6 @@ class InMemoryEventStore:
         return {'pictures_waiting': len(self._detections.get(day, [])), 'events': by_type}
 
     def compact(self, now: float) -> dict:
-        self.compactions += 1
         frames = sum(len(v) for v in self._detections.values())
         for day, pictures in self._detections.items():
             self._presence[day] = merge_intervals(self._presence.get(day, []),

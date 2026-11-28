@@ -9,6 +9,7 @@ It writes, next to this file:
                             it should be printed (USB end down, no supports)
     fit_test.stl            a 12 mm slice of the walls, to check the case
                             slides in snugly before printing the whole thing
+    camera_fit_test.stl     the same for the camera's holder (only when CAMERA is on)
     pi_tripod_mount.blend   the 30 degree model, to open and tweak in Blender
     preview_side.png        side view as it sits on the tripod
     preview.png             the mount by itself

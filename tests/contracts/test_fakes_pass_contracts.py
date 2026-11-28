@@ -6,18 +6,12 @@ import cv2
 import numpy as np
 import pytest
 
-from desktalk.domain import BBox, Detection, PiLogSource, QueryResult, TableInfo, TestItem
+from desktalk.domain import BBox, Detection, PiLogSource, TestItem
 from tests.contracts.character_memory_contract import CharacterMemoryContract
 from tests.contracts.chat_model_contract import ChatModelContract
-from tests.contracts.desk_rules_contract import DeskRulesContract
 from tests.contracts.desk_scene_contract import DeskSceneContract
 from tests.contracts.detector_contract import DetectorContract
-from tests.contracts.dev_contracts import (
-    DatabaseBrowserContract,
-    DataFilesContract,
-    RunnerContract,
-    SmoothingTraceContract,
-)
+from tests.contracts.dev_contracts import RunnerContract
 from tests.contracts.event_bus_contract import EventBusContract
 from tests.contracts.event_store_contract import EventStoreContract
 from tests.contracts.frame_source_contract import FrameSourceContract
@@ -37,9 +31,6 @@ from tests.contracts.state_store_contract import StateStoreContract
 from tests.fakes import (
     FakeCharacterMemory,
     FakeChatModel,
-    FakeDatabaseBrowser,
-    FakeDataFiles,
-    FakeDeskRules,
     FakeDeskScene,
     FakeDetector,
     FakeFrameSource,
@@ -52,14 +43,12 @@ from tests.fakes import (
     FakePiLog,
     FakeRuleNudges,
     FakeSafetyBoard,
-    FakeSmoothingTrace,
     FakeTestRunner,
     InMemoryEventStore,
     InMemoryKeyValueStore,
     InMemoryStateStore,
     RecordingNotifier,
     SyncEventBus,
-    smoothing_step,
 )
 
 
@@ -135,12 +124,11 @@ class TestFakeChatModel(ChatModelContract):
     ('FakeHabits', 'HabitsView'), ('FakeHabits', 'HabitsLifecycle'), ('FakePreferences', 'Preferences'),
     ('FakeCameraHealth', 'CameraHealthView'),
     ('FakeDeskStatus', 'DeskStatus'), ('FakePictureCheck', 'PictureCheck'), ('FakePainter', 'LiveViewPainter'),
-    ('FakePictureTools', 'PictureTools'), ('FakePhotoTaker', 'PhotoTaker'), ('FakeDeskRules', 'DeskRulesView'),
-    ('FakeDeskRules', 'DeskLayout'), ('FakePi', 'PiStatus'), ('FakePi', 'PiUploads'),
+    ('FakePictureTools', 'PictureTools'), ('FakePhotoTaker', 'PhotoTaker'), ('FakePi', 'PiStatus'),
+    ('FakePi', 'PiUploads'),
     ('FakeLivePictures', 'LivePictures'), ('FakeDeskScene', 'DeskScene'),
     ('FakeSafetyBoard', 'SafetyBoard'), ('FakeCharacterMemory', 'CharacterMemory'), ('FakePhotoAlbum', 'PhotoAlbum'),
-    ('FakeTestRunner', 'TestRunner'), ('FakeDatabaseBrowser', 'DatabaseBrowser'), ('FakeDataFiles', 'DataFiles'),
-    ('FakeSmoothingTrace', 'SmoothingTraceView'), ('FakeDesktopNotifications', 'DesktopNotifications'),
+    ('FakeTestRunner', 'TestRunner'), ('FakeDesktopNotifications', 'DesktopNotifications'),
     ('FakeChatJoins', 'ChatJoins'), ('FakeTracePhotos', 'TracePhotos'), ('FakeTodoList', 'TodoList'),
     ('FakePi', 'PiHeartbeats'), ('FakeDiskSpace', 'DiskSpace'), ('FakeHealthCheck', 'HealthCheck'),
     ('FakeDetectionTimes', 'DetectionTimes'), ('FakePiLog', 'PiLogReader'),
@@ -181,12 +169,6 @@ class TestFakePassesPhotoTakerContract(PhotoTakerContract):
     @pytest.fixture
     def taker_without_picture(self):
         return FakePhotoTaker(has_picture=False)
-
-
-class TestFakePassesDeskRulesContract(DeskRulesContract):
-    @pytest.fixture
-    def rules(self):
-        return FakeDeskRules()
 
 
 def test_fake_photo_taker_remembers_what_it_was_asked():
@@ -267,29 +249,6 @@ class TestFakeTestRunner(RunnerContract):
         return FakeTestRunner([TestItem('tests/unit/test_a.py::test_x', 'tests/unit/test_a.py', ()),
                                TestItem('tests/unit/test_a.py::test_y', 'tests/unit/test_a.py', ('slow',))],
                               checks={'Fast tests': 0, 'Lint': 1, 'Types': 0})
-
-
-EVENTS = TableInfo('events', ('ts', 'object'), 2, 'CREATE TABLE events (ts REAL, object TEXT)')
-
-
-class TestFakeDatabaseBrowser(DatabaseBrowserContract):
-    @pytest.fixture
-    def browser(self):
-        rows = QueryResult(('ts', 'object'), ((1.0, 'cup'), (2.0, 'pen/pencil')), False, 0.1)
-        return FakeDatabaseBrowser({'object_states': [EVENTS]}, {'SELECT * FROM events': rows})
-
-
-class TestFakeDataFiles(DataFilesContract):
-    @pytest.fixture
-    def data_files(self):
-        return FakeDataFiles({'logs/notes.txt': 'hello desk', 'events/2026-10-24/events.jsonl': '{}'})
-
-
-class TestFakeSmoothingTrace(SmoothingTraceContract):
-    @pytest.fixture
-    def view(self):
-        return FakeSmoothingTrace({'cup': [smoothing_step(1.0), smoothing_step(2.0, conf=None)],
-                                   'pen/pencil': [smoothing_step(1.0)]})
 
 
 class TestFakePiLog(PiLogContract):

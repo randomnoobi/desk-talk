@@ -2,14 +2,14 @@
 """
 Take screenshots of every screen of the Desk Talk app (for docs, a portfolio or a sitemap).
 
-Requires: pip install playwright && playwright install chromium
+Requires: uv run playwright install chromium (once; Playwright comes with the dev packages)
 
 Default: serves ``web_app/`` with ``python -m http.server`` on port 8765, so the app
 runs its built-in demo (no server, camera or AI needed).
 
-With Desk Talk running (``python server.py``), capture the live app instead::
+With Desk Talk running (``uv run python server.py``), capture the live app instead::
 
-  python scripts/capture_app_screenshots.py --url http://127.0.0.1:5000
+  uv run python scripts/capture_app_screenshots.py --url http://127.0.0.1:5000
 
 Outputs: ``_screenshots/app/*.png`` (one per chat and page, plus a phone-sized view)
 """
@@ -88,7 +88,7 @@ def main() -> None:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        sys.stderr.write("Install Playwright: pip install playwright && playwright install chromium\n")
+        sys.stderr.write("Install Playwright: uv sync --all-packages && uv run playwright install chromium\n")
         if proc:
             proc.terminate()
         sys.exit(1)

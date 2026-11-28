@@ -4,7 +4,7 @@ device's results (all its runs merged, newest row per combination), the best pic
 device, and the history.
 
 The three picks: of the combinations fast enough on the Pi, the three different models
-with the highest desk score (see benchmarks/desk-test-design.md).
+with the highest desk score.
 
 The best pick on a device is the fastest combination, in one of the pick_formats (the formats the Pi's
 detector service can run), that

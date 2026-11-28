@@ -435,7 +435,7 @@ def test_every_setting_has_a_comment(name):
         f'these have a comment now (or are gone), so take them off {WITHOUT_A_COMMENT.name}')
 
 
-def test_the_phone_drawing_and_page_settings_load(project):
+def test_the_drawing_and_page_settings_load(project):
     cfg = load_config(root=project, environ={})
     drawing, web = cfg.drawing, cfg.web
     assert drawing.colors.box_on == (60, 200, 90) and drawing.colors.danger == (0, 0, 255)          # drawing.py

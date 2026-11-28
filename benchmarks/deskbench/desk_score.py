@@ -3,8 +3,7 @@ Scoring the desk test: for each picture and each of Sam's kinds, did the model f
 
 A kind's score = found rate × (1 − false alarms). The desk score is the average over
 the kinds, each counting the same. A kind with no pictures where it's there is left out
-for every model alike; a kind the model has no name for scores 0. See
-benchmarks/desk-test-design.md.
+for every model alike; a kind the model has no name for scores 0.
 
 Like the app, a second name a model gives the same box (a laptop also called "book") is left out first, by the
 app's own rule (desktalk/core/vision/geometry.py, settings → agents.same_thing_overlap).

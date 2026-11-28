@@ -1,4 +1,4 @@
-"""Extra rules for cameras that send us pictures (Pi, phone): the newest picture wins."""
+"""Extra rules for cameras that send us pictures (the Pi): the newest picture wins."""
 
 from __future__ import annotations
 
