@@ -25,8 +25,8 @@ const HOUR = 3600;             // seconds
 const DAY_MS = 24 * HOUR * MS;
 const PERCENT = 100;
 
-/** How many of something the page shows (settings → web.list_sizes). Missing (an older server): no limit. */
-const size = (name) => (ui?.list_sizes || ui?.web?.list_sizes || {})[name];
+/** How many of something the page shows (settings → web.list_sizes). Missing (the demo): no limit. */
+const size = (name) => (ui?.list_sizes || {})[name];
 const maxLength = (n) => (n ? ` maxlength="${n}"` : '');
 /** 'pen/pencil' → 'pen': the first of the detector's words for a thing. */
 const plainLabel = (label) => String(label || '').split('/')[0].trim();
@@ -208,10 +208,8 @@ let todo = null;
 // Where the list stands with the server:
 //   'server'  it keeps one, and its copy wins (ours is never sent over it)
 //   'none'    it has none yet: ours is sent once
-//   'old'     an older server with no GET /api/todos (it said 404): ours is sent, as before
 //   'unknown' the last ask failed (no answer, or a server error): nothing is sent, and the page asks again later
 let todoOnServer = 'unknown';
-const SEND_OURS = ['none', 'old'];
 const cleanTodo = (i) => ({ text: String(i?.text ?? ''), done: !!i?.done, due: typeof i?.due === 'string' && i.due ? i.due : null });
 function loadTodoCopy() {
   const saved = storage.load(TODO_KEY, null);
@@ -228,9 +226,9 @@ function todoChanged(id) {
       .then(() => { if (todoOnServer === 'none') todoOnServer = 'server'; }, () => {});
   }
 }
-/** Send this browser's list, only when the server has none (or is too old to keep one): its copy wins. */
+/** Send this browser's list, only when the server has none: its copy wins. */
 function syncTodos() {
-  if (!state.live || !SEND_OURS.includes(todoOnServer)) return;
+  if (!state.live || todoOnServer !== 'none') return;
   const byChat = Object.fromEntries(todoAgents().map((id) => [id, todo]));
   if (!Object.keys(byChat).length) return;
   api('/api/chat_todos_sync', { method: 'POST', body: { by_chat: byChat } })
@@ -243,9 +241,8 @@ async function loadTodos() {
   let r;
   try {
     r = await api('/api/todos');
-  } catch (err) {
-    todoOnServer = err?.status === 404 ? 'old' : 'unknown';
-    syncTodos();
+  } catch {
+    todoOnServer = 'unknown';
     return;
   }
   if (r?.has_list && Array.isArray(r.items)) {
@@ -272,26 +269,21 @@ function dueText(item) {
 
 // ————— Your own counters (Habits page) —————
 const HABIT_KEY = 'desktalk_habits_v2';
-// The starter counters an older version of the page added (posture and nail biting are gone). A browser that
-// saved them loses these two once (`tidied`), and keeps every counter you added; one you add again later stays.
-const OLD_STARTER_COUNTERS = ['Nail biting', 'Slouching'];
 let counters = null;
 function loadCounters() {
   const saved = storage.load(HABIT_KEY, null);
   const items = Array.isArray(saved?.items) ? saved.items : null;
-  const kept = items && !saved.tidied ? items.filter((i) => !OLD_STARTER_COUNTERS.includes(i.label)) : items;
-  if (kept && saved.day === todayKey()) counters = { day: saved.day, items: kept, tidied: true };
+  if (items && saved.day === todayKey()) counters = { day: saved.day, items };
   else {
-    const labels = kept ? kept.map((i) => i.label) : [...(ui.starter_counters || [])];
-    counters = { day: todayKey(), items: labels.map((label) => ({ label, count: 0 })), tidied: true };
+    const labels = items ? items.map((i) => i.label) : [...(ui.starter_counters || [])];
+    counters = { day: todayKey(), items: labels.map((label) => ({ label, count: 0 })) };
   }
-  if (items && !saved.tidied) saveCounters();
 }
 const saveCounters = () => storage.save(HABIT_KEY, counters);
 /** They start again from 0 each day (also when the page stays open past midnight). */
 function countersForToday() {
   if (counters.day === todayKey()) return;
-  counters = { day: todayKey(), items: counters.items.map((c) => ({ label: c.label, count: 0 })), tidied: true };
+  counters = { day: todayKey(), items: counters.items.map((c) => ({ label: c.label, count: 0 })) };
   saveCounters();
 }
 
@@ -924,6 +916,8 @@ async function renderCaptures(poll = false) {
 // The sliders' ranges and where a new danger zone's slider starts come from ui.web.settings_sliders and
 // ui.web.new_zone_px (settings → web). The sensitivity steps come from ui.sensitivity_steps (settings → agents),
 // each with what it does in words (`says`), and what the slider covers from ui.sensitivity_intro (prompts.yaml → ui).
+// The switch that lets the slider move by itself is labelled ui.sensitivity_auto; what it says after a move comes
+// from GET /api/sensitivity_review, already in words.
 const hourText = (h) => `${String(h).padStart(2, '0')}:00`;
 let savedTimer = null;
 async function renderSettings() {
@@ -954,7 +948,11 @@ async function renderSettings() {
     quiet_start: hourText(prefs.quiet_start_hour ?? ui.quiet_hours.start_hour),
     quiet_end: hourText(prefs.quiet_end_hour ?? ui.quiet_hours.end_hour),
     sensitivity: Math.min(steps.length - 1, Math.max(0, prefs.sensitivity ?? ui.sensitivity_default)),
+    auto_sensitivity: !!prefs.auto_sensitivity,
   };
+  // The slider and its switch as the page last loaded or saved them. The slider can also move by itself while the
+  // page is open, so a save sends them only when you changed them here; otherwise it would undo that move.
+  const sensitivityShown = { sensitivity: draft.sensitivity, auto_sensitivity: draft.auto_sensitivity };
   const keepTyped = () => {
     if (!$('#wake-time')) return;
     draft.wake_time = $('#wake-time').value;
@@ -963,6 +961,7 @@ async function renderSettings() {
     draft.quiet_start = $('#dnd-start').value;
     draft.quiet_end = $('#dnd-end').value;
     if ($('#sensitivity')) draft.sensitivity = +$('#sensitivity').value;
+    if ($('#sensitivity-auto')) draft.auto_sensitivity = $('#sensitivity-auto').checked;
   };
   const range = (name, value, { min, max }, label) => `<span class="range"><input type="range" name="${name}" min="${min}" max="${max}" value="${value}" aria-label="${esc(label)}"></span>`;
 
@@ -980,6 +979,8 @@ async function renderSettings() {
         <label class="field"><span>Sensitivity</span><span class="range"><input type="range" id="sensitivity" min="0" max="${steps.length - 1}" step="1" value="${draft.sensitivity}" aria-valuetext="${esc(steps[draft.sensitivity].name)}"><output id="sensitivity-name">${esc(steps[draft.sensitivity].name)}</output></span></label>
         <p class="range-ends"><span>${esc(steps[0].name)}</span><span>${esc(steps.at(-1).name)}</span></p>
         <p class="hint" id="sensitivity-says" role="status">${esc(steps[draft.sensitivity].says)}</p>
+        <label class="check"><input type="checkbox" id="sensitivity-auto" ${draft.auto_sensitivity ? 'checked' : ''}> ${esc(ui.sensitivity_auto)}</label>
+        <p class="hint" id="sensitivity-moved" role="status" hidden></p>
       </div></section>` : ''}
     <section><h2>Danger zones</h2>
       <p class="hint">Each object gets an invisible bubble around it. When something risky enters the bubble (a cup near the laptop), the desk speaks up. Slide right for a bigger bubble.</p>
@@ -1050,6 +1051,7 @@ async function renderSettings() {
     });
     wireEdgeEditor();
     showCloudStatus();
+    showSensitivityMove();
     $('#clear-chats').addEventListener('click', () => {
       if (!window.confirm('Clear every chat on this page? This can’t be undone.')) return;
       for (const id of Object.keys(state.messages)) { state.messages[id] = []; state.unread[id] = 0; }
@@ -1071,6 +1073,17 @@ async function renderSettings() {
       const out = $('#cloud-status');
       if (out) out.textContent = line;
     } catch { /* the line stays empty; the rest of the page works without it */ }
+  };
+  // The newest time the slider moved by itself, in the server's words, and when; nothing when it never has.
+  const showSensitivityMove = async () => {
+    try {
+      const [move] = (await api('/api/sensitivity_review')).moves || [];
+      const out = $('#sensitivity-moved');
+      if (!out || !move?.says) return;
+      const when = new Date(move.ts * MS).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      out.textContent = `${move.says} (${when})`;
+      out.hidden = false;
+    } catch { /* the line stays hidden; the rest of the page works without it */ }
   };
   const say = (text, error = false) => {
     const out = $('#saved');
@@ -1105,8 +1118,11 @@ async function renderSettings() {
         wake_time: draft.wake_time, bed_time: draft.bed_time, quiet_enabled: draft.quiet_enabled,
         quiet_start_hour: +draft.quiet_start.slice(0, 2), quiet_end_hour: +draft.quiet_end.slice(0, 2),
       };
-      if (steps.length) body.sensitivity = draft.sensitivity;
+      if (steps.length) {
+        for (const key of ['sensitivity', 'auto_sensitivity']) if (draft[key] !== sensitivityShown[key]) body[key] = draft[key];
+      }
       prefs = (await api('/api/preferences', { method: 'PUT', body })).preferences;
+      Object.assign(sensitivityShown, { sensitivity: draft.sensitivity, auto_sensitivity: draft.auto_sensitivity });
       refreshHabits();
     } catch (err) { failed.push(steps.length ? 'your day, sensitivity and quiet hours' : 'your day and quiet hours'); problem = err; }
     if (failed.length) say(`Couldn’t save ${failed.join(' or ')}. ${why(problem)}`, true);

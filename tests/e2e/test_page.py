@@ -297,7 +297,7 @@ def test_every_page_opens_on_the_real_app(page, tmp_path, pictures):
         page.locator('.page-link[data-view="habits"]').click()
         habits = page.locator('#view-habits')
         expect(habits).to_contain_text('desk warnings')
-        for gone in ('Nail biting', 'nail biting', 'Camera log', 'Protocols', 'lux', '/255'):
+        for gone in ('Camera log', 'Protocols', 'lux', '/255'):
             expect(habits).not_to_contain_text(gone)
     assert errors == []
 
@@ -419,7 +419,7 @@ def test_a_server_that_answers_late_switches_the_demo_to_live(page, tmp_path, pi
 
 
 def test_heads_up_shows_camera_problems(page, tmp_path, pictures):
-    """A camera problem in "Heads up" (with Lens's picture) used to stop the page."""
+    """A camera problem in "Heads up" (with Lens's picture) shows without stopping the page."""
     errors = watch_for_errors(page)
     problem = {'title': 'The camera is covered', 'fix': 'Take your hand off it.'}
 
@@ -462,6 +462,87 @@ def test_sensitivity_slider_saves(page, tmp_path, pictures):
         expect(page.locator('#conn')).to_have_attribute('data-state', LIVE)
         page.locator('.page-link[data-view="settings"]').click()
         expect(page.get_by_label('Sensitivity')).to_have_value('0')
+
+
+
+def test_sensitivity_switch_saves(page, tmp_path, pictures):
+    """Under the sensitivity slider, a switch (the server's words) lets the slider move by itself; it's saved with
+    the other settings, and comes back on a reload. Before the slider has moved by itself, no line says it did."""
+    with running_app(tmp_path, pictures=pictures) as url:
+        ui = page.request.get(f'{url}/api/ui_settings').json()
+        assert page.request.get(f'{url}/api/preferences').json()['auto_sensitivity'] is True
+        open_app(page, url)
+        page.locator('.page-link[data-view="settings"]').click()
+        switch = page.get_by_label(ui['sensitivity_auto'])
+        expect(switch).to_be_checked()
+        expect(page.locator('#sensitivity-moved')).to_be_hidden()
+        switch.uncheck()
+        page.get_by_role('button', name='Save settings').click()
+        expect(page.locator('#saved')).to_have_text('Saved')
+        assert page.request.get(f'{url}/api/preferences').json()['auto_sensitivity'] is False
+        page.reload()
+        expect(page.locator('#conn')).to_have_attribute('data-state', LIVE)
+        page.locator('.page-link[data-view="settings"]').click()
+        expect(page.get_by_label(ui['sensitivity_auto'])).not_to_be_checked()
+
+
+def test_settings_page_says_when_the_slider_moved_by_itself(page, tmp_path, pictures):
+    """After the slider moved by itself, the Settings page says the newest move in the server's words
+    (GET /api/sensitivity_review), and when; the slider shows the step it moved to (GET /api/preferences)."""
+    moved_at = time.mktime((2026, 11, 20, 14, 5, 0, 0, 0, -1))
+    move = {'ts': moved_at, 'from_step': 2, 'to_step': 1, 'why': 'jumpy', 'watched_hours': 4.0, 'blinks': 28,
+            'misses': 0, 'step': 'Careful',
+            'says': 'Moved to Careful: things flashed on and off about 7 times an hour.'}
+    older = {**move, 'ts': moved_at - 86400, 'says': 'An older move.'}
+    reply = {'enabled': True, 'last': {**move, 'to_step': 1, 'from_step': 1, 'why': 'steady', 'says': None},
+             'moves': [move, older]}
+    with running_app(tmp_path, pictures=pictures) as url:
+        assert page.request.put(f'{url}/api/preferences', data=json.dumps({'sensitivity': 1}),
+                                headers={'Content-Type': 'application/json'}).ok      # as the reviewer would
+        page.route('**/api/sensitivity_review', lambda route: route.fulfill(json=reply))
+        open_app(page, url)
+        page.locator('.page-link[data-view="settings"]').click()
+        line = page.locator('#sensitivity-moved')
+        expect(line).to_be_visible()
+        expect(line).to_contain_text(move['says'])
+        expect(line).to_contain_text('Nov')
+        expect(line).not_to_contain_text(older['says'])
+        expect(page.get_by_label('Sensitivity')).to_have_value('1')
+
+
+def test_saving_settings_keeps_a_move_the_slider_made_by_itself(page, tmp_path, pictures):
+    """The slider can move by itself while the Settings page is open. Saving only the wake time leaves that move
+    (and the switch) alone; moving the slider in the page still saves it."""
+    def put(body: dict[str, Any]) -> None:
+        assert page.request.put(f'{url}/api/preferences', data=json.dumps(body),
+                                headers={'Content-Type': 'application/json'}).ok
+
+    def prefs() -> dict[str, Any]:
+        return page.request.get(f'{url}/api/preferences').json()
+
+    with running_app(tmp_path, pictures=pictures) as url:
+        put({'sensitivity': 2, 'auto_sensitivity': True})
+        open_app(page, url)
+        page.locator('.page-link[data-view="settings"]').click()
+        expect(page.get_by_label('Sensitivity')).to_have_value('2')
+        put({'sensitivity': 1})                                     # as the reviewer would, with the page open
+        page.locator('#wake-time').fill('06:45')
+        page.get_by_role('button', name='Save settings').click()
+        expect(page.locator('#saved')).to_have_text('Saved')
+        saved = prefs()
+        assert saved['wake_time'] == '06:45'
+        assert saved['sensitivity'] == 1                            # the move the slider made by itself stays
+        assert saved['auto_sensitivity'] is True
+
+        page.get_by_label('Sensitivity').fill('0')
+        page.get_by_role('button', name='Save settings').click()
+        expect(page.locator('#saved')).to_have_text('Saved')
+        assert prefs()['sensitivity'] == 0
+        put({'sensitivity': 2})                                     # it moves by itself again after that save
+        page.locator('#wake-time').fill('07:15')
+        page.get_by_role('button', name='Save settings').click()
+        expect(page.locator('#saved')).to_have_text('Saved')
+        assert prefs()['sensitivity'] == 2
 
 
 def test_settings_page_says_whether_a_cloud_server_is_linked(page, tmp_path, pictures):
@@ -538,34 +619,6 @@ def test_a_failed_todo_load_never_overwrites_the_servers_list(page, tmp_path, pi
         page.wait_for_timeout(SETTLE_MS)
         assert sent == []
         assert httpx.get(f'{server.url}/api/todos').json()['items'] == [kept]
-
-
-OLD_COUNTERS = {'day': date.today().isoformat(), 'items': [
-    {'label': 'Nail biting', 'count': 2}, {'label': 'Picked up phone', 'count': 1},
-    {'label': 'Slouching', 'count': 0}, {'label': 'Stretch', 'count': 3}]}
-
-
-def test_old_starter_counters_are_dropped_once(page):
-    """A browser that saved the old starter counters (Nail biting, Slouching) loses those two, keeps the rest,
-    and a "Slouching" you add yourself afterwards stays."""
-    page.add_init_script(f'''if (!localStorage.getItem('desktalk_habits_v2'))
-        localStorage.setItem('desktalk_habits_v2', {json.dumps(json.dumps(OLD_COUNTERS))});''')
-    page.goto((APP_FOLDER / 'index.html').as_uri(), wait_until='domcontentloaded')
-    expect(page.locator('#conn')).to_have_attribute('data-state', 'demo')
-    page.locator('.page-link[data-view="habits"]').click()
-    counters = page.locator('.counter-list li')
-    expect(counters).to_have_count(2)
-    expect(counters.first).to_contain_text('Picked up phone')
-    expect(counters.last).to_contain_text('Stretch')
-    expect(counters.last.locator('strong')).to_have_text('3')
-    page.get_by_label('New counter').fill('Slouching')
-    page.get_by_label('New counter').press('Enter')
-    expect(counters).to_have_count(3)
-    page.reload()
-    expect(page.locator('#conn')).to_have_attribute('data-state', 'demo')
-    page.locator('.page-link[data-view="habits"]').click()
-    expect(page.locator('.counter-list li')).to_have_count(3)
-    expect(page.locator('.counter-list')).to_contain_text('Slouching')
 
 
 def test_coming_back_to_the_tab_refreshes_at_once(page, tmp_path, pictures):

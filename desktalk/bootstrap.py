@@ -30,6 +30,7 @@ Tests build the same app with fakes through build()'s keyword arguments (see tes
 from __future__ import annotations
 
 import logging
+import socket
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from desktalk.adapters.camera import PiFrameSource, WebcamSource, make_pair_key
-from desktalk.adapters.cloud import HttpCloudLink
+from desktalk.adapters.cloud import HttpCloudLink, claim
 from desktalk.adapters.detector import NoDetector, UltralyticsDetector
 from desktalk.adapters.dev import DataFolder, PytestRunner, SqliteBrowser, SshPiLog
 from desktalk.adapters.dev.pi_stats_link import HttpPiStatsLink
@@ -52,6 +53,7 @@ from desktalk.adapters.system.proc_reader import ProcReader
 from desktalk.config import AppConfig, ConfigError, Protocols
 from desktalk.core.agents.profiles import ProfileBook
 from desktalk.core.agents.roster import Roster
+from desktalk.core.agents.sensitivity_review import SensitivityReviewer
 from desktalk.core.chat.desktop_alerts import DesktopAlerts
 from desktalk.core.chat.message_generator import MessageGenerator
 from desktalk.core.chat.message_hub import MessageHub
@@ -62,6 +64,7 @@ from desktalk.core.chat.workers import (
     LostItems,
 )
 from desktalk.core.cloud import CloudUploader, linked_server
+from desktalk.core.cloud.linker import ClaimCode, CloudLinker
 from desktalk.core.demo import DemoFirer, ScenarioRunner
 from desktalk.core.desk import Album, DangerBoard, LiveView, Memories, Scene, WholeDesk
 from desktalk.core.events import EventStream
@@ -92,6 +95,7 @@ from desktalk.ports import (
     ChatReplies,
     Clock,
     CloudLink,
+    CloudLinking,
     CloudSending,
     DatabaseBrowser,
     DataFiles,
@@ -125,6 +129,7 @@ from desktalk.ports import (
     RosterList,
     SafetyBoard,
     ScheduledJobs,
+    SensitivityReview,
     SystemStats,
     SystemStatsReader,
     TestRunner,
@@ -192,8 +197,13 @@ class DeskTalk:
     idle_chat         small talk between agents (a background job)
     lost_items        "have you seen my keys?": is_lost_query(), answer() and the items (/api/chat, /api/live)
     daily_summary     the end-of-day recap (a background job)
+    sensitivity_review
+                      moves the sensitivity slider one step when what the camera saw makes it clear (a background
+                      job, no AI): last() and moves() (/api/sensitivity_review)
     cloud             sends filtered habit events to a linked cloud server, and does nothing until linked (a
                       background job): status() (/api/cloud/status)
+    cloud_linker      the cloud website finding this Pi and linking it: hello() (/api/cloud/hello) and link()
+                      (/api/cloud/link)
     scheduler         timed jobs (compacting and pruning the event log, saving habits and object states, deleting
                       old object states): status() (/api/health)
     supervisor        runs the background jobs: status() (/api/health)
@@ -270,7 +280,9 @@ class DeskTalk:
     idle_chat: PeriodicWorker
     lost_items: LostItemsView
     daily_summary: PeriodicWorker
+    sensitivity_review: SensitivityReview
     cloud: CloudSending
+    cloud_linker: CloudLinking
     scheduler: ScheduledJobs
     supervisor: Jobs
     system_stats: SystemStats
@@ -308,6 +320,7 @@ class DeskTalk:
             (self.lost_items, c.lost_items.start_delay_sec),
             (self.lens, c.lens.check_every_sec),
             (self.daily_summary, c.daily_summary.start_delay_sec),
+            (self.sensitivity_review, c.sensitivity_review.check_every_min * MINUTE),
             (self.cloud, c.cloud.send_every_sec),
         ]
         if self.keepalive is not None:
@@ -435,6 +448,7 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
           desktop: DesktopNotifications | None = None,
           phone_notifications: DesktopNotifications | None = None,
           cloud_link_factory: Callable[[str, str], CloudLink] | None = None,
+          cloud_claim: ClaimCode | None = None,
           stats_reader: SystemStatsReader | None = None, pi_stats_link: PiStatsLink | None = None,
           saving: Saving = Saving.PLAIN) -> DeskTalk:
     """Every part of Desk Talk, connected. Nothing runs until start().
@@ -462,6 +476,7 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
                             when NTFY_TOPIC is set and notifications are on
         cloud_link_factory  makes the line to the cloud server from its address and token (HttpCloudLink); only
                             called once the computer is linked
+        cloud_claim         trades a one-time code from the cloud website for a link (claim, over HTTP)
         stats_reader        reads the system numbers (ProcReader on settings → system_stats)
         pi_stats_link       the developer page's line to the Pi's numbers, health and event log status
                             (HttpPiStatsLink to dev.pi_address), when settings → dev.enabled is on
@@ -495,7 +510,7 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
     config_store = config_store if config_store is not None else JsonFileStore(rules_path)
     live_pictures, scene, safety_board = LiveView(), Scene(), DangerBoard()
     character_memory, photo_album = Memories(), Album(keep=config.snapshots.max_kept)
-    # For the parts that still ask for several desk interfaces in one object; it passes each call on.
+    # For the parts that ask for several desk interfaces in one object; it passes each call on.
     desk = WholeDesk(live_pictures, scene, safety_board, character_memory, photo_album)
     bus = EventStream(config.event_stream, synchronous=synchronous_events)
     event_log = EventLog(data_path(config.event_log.folder), config.event_log, clock,
@@ -504,7 +519,8 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
     profiles = ProfileBook(config.agents_file, store, personality_max_chars=config.agents.personality_max_chars)
     preferences = PreferencesFile(store, config.protocols.schedule, config.reminders.quiet_hours,
                                   sensitivity_steps=len(config.agents.sensitivity_steps),
-                                  sensitivity_default=config.agents.sensitivity_default, clock=clock)
+                                  sensitivity_default=config.agents.sensitivity_default,
+                                  auto_sensitivity_default=config.sensitivity_review.enabled, clock=clock)
 
     # ── the camera, the desk rules and detection ──
     camera = Camera(source) if source is not None else make_camera(config, clock)
@@ -614,11 +630,18 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
     daily_summary = DailySummary(model, hub, roster, habits, store, config.daily_summary, config.llm.replies,
                                  default_temperature=default_temperature, clock=clock,
                                  prompts=config.prompts.daily_recap, preview_chars=config.logging.preview_chars)
+    sensitivity_review = SensitivityReviewer(config.sensitivity_review, config.agents, config.object_states,
+                                             preferences, state_store, event_log, event_log, store, profiles, clock,
+                                             person_label=config.object_states.person_label, on_desk=on_desk)
     def http_line(server: str, token: str) -> CloudLink:
         return HttpCloudLink(server, token, timeout_sec=config.cloud.timeout_sec,
                              error_text_chars=config.cloud.error_text_chars)
     cloud = CloudUploader(cloud_link_factory or http_line, event_log, store, preferences, cloud_goals(config.protocols),
                           config.cloud, clock, config.prompts.cloud)
+    # The cloud website finding this Pi and linking it: the link it saves is the one the sender reads each round.
+    cloud_linker = CloudLinker(store, cloud_claim or claim, config.cloud, config.prompts.cloud, desktop, clock,
+                               public_address=config.web.public_address, saved=saving is not Saving.OFF,
+                               host_name=socket.gethostname)
     scheduler = Scheduler(clock, longest_wait_sec=config.supervisor.scheduler_longest_wait_sec)
     scheduler.every(config.event_log.compact_every_min * MINUTE, lambda: event_log.compact(clock.now()),
                     'compact event log')
@@ -680,8 +703,9 @@ def build(config: AppConfig, *, clock: Clock | None = None, detector: Detector |
         producer=producer, health_checks=health_checks, object_states=object_states, state_store=state_store,
         roster=roster, desk_status=desk_status, habits=habits, ai=ai, model=asked_model, hub=hub, generator=generator,
         rule_runner=rule_runner, reminders=reminders, lens=lens, idle_chat=idle_chat,
-        lost_items=lost_items, daily_summary=daily_summary, cloud=cloud, scheduler=scheduler,
-        supervisor=supervisor, system_stats=system_stats, started_at=clock.now(), keepalive=ai.keepalive_worker(),
+        lost_items=lost_items, daily_summary=daily_summary, sensitivity_review=sensitivity_review, cloud=cloud,
+        cloud_linker=cloud_linker, scheduler=scheduler, supervisor=supervisor, system_stats=system_stats,
+        started_at=clock.now(), keepalive=ai.keepalive_worker(),
         log_file=log_file, test_runner=test_runner, databases=databases, data_files=data_files, chat_joins=roster,
         trace_photos=trace_photos, demo=demo, pi_log=pi_log, todos=todos, desktop=desktop,
         phone_notifications=phone_notifications, pi_stats_link=pi_stats_link,

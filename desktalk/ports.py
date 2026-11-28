@@ -26,6 +26,7 @@ from desktalk.domain import (
     AgentProfile,
     Box,
     ChatJoin,
+    CloudHello,
     Danger,
     DataFile,
     DeskRules,
@@ -47,6 +48,7 @@ from desktalk.domain import (
     SafetyNow,
     Scenario,
     SeenObject,
+    SensitivityVerdict,
     Size,
     SmoothingStep,
     StateChange,
@@ -302,6 +304,18 @@ class ObjectStateStore(Protocol):
         ...
 
     def close(self) -> None:
+        ...
+
+
+@runtime_checkable
+class PresenceHistory(Protocol):
+    """What the camera saw, as stretches of time: the event log's intervals (desktalk/adapters/storage/intervals.py),
+    "the cup was in view from 14:02:10 to 14:31:55". The sensitivity reviewer reads it."""
+
+    def presence(self, day: str, include_live: bool = True) -> list[dict[str, Any]]:
+        """The intervals of a day (YYYY-MM-DD, by the desk's local time), oldest first, each
+        {'label', 'interval': [start ts, end ts], 'frames', 'avg_conf', ...}; [] for a day with no log.
+        `include_live` adds the pictures not compacted yet."""
         ...
 
 
@@ -1023,6 +1037,20 @@ class HabitTracking(HabitsView, HabitLog, HabitsLifecycle, Protocol):
 
 
 @runtime_checkable
+class SensitivityReview(PeriodicWorker, Protocol):
+    """The sensitivity slider moving by itself (desktalk/core/agents/sensitivity_review.py), for
+    GET /api/sensitivity_review."""
+
+    def last(self) -> SensitivityVerdict | None:
+        """Its newest look back; None before the first."""
+        ...
+
+    def moves(self) -> list[SensitivityVerdict]:
+        """The moves it made, newest first (at most settings → sensitivity_review.changes_kept)."""
+        ...
+
+
+@runtime_checkable
 class ScheduledJobs(PeriodicWorker, Protocol):
     """The timed jobs (compacting and pruning the event log, saving habits), a background job itself."""
 
@@ -1268,8 +1296,9 @@ class SystemStats(PeriodicWorker, Protocol):
 @runtime_checkable
 class PiStatsLink(Protocol):
     """The computer's line to the Pi's own Desk Talk, for the developer page on the computer when the camera is
-    the Pi (desktalk/adapters/dev/): its numbers and its health. Each raises StatsUnavailable, saying in a few plain
-    words what went wrong (never the address), when the Pi doesn't answer or doesn't send the right shape."""
+    the Pi (desktalk/adapters/dev/): its numbers, its health, and what its camera sees (the Live tab). Each raises
+    StatsUnavailable, saying in a few plain words what went wrong (never the address), when the Pi doesn't answer
+    or doesn't send the right shape."""
 
     def fetch(self, since: float | None) -> dict[str, Any]:
         """The Pi's GET /api/system/stats reply (SystemStats.history's shape)."""
@@ -1277,6 +1306,28 @@ class PiStatsLink(Protocol):
 
     def health(self) -> dict[str, Any]:
         """The Pi's GET /api/health reply (how each of its parts is doing, with its `checks`)."""
+        ...
+
+    def states(self, since: float) -> dict[str, Any]:
+        """The Pi's GET /api/objects/states?since= reply: its `objects` (a dict), `watched_since` and `changes`."""
+        ...
+
+    def traced_labels(self) -> dict[str, Any]:
+        """The Pi's GET /api/objects/smoothing reply: the `labels` (a list) it keeps a smoothing trace of."""
+        ...
+
+    def trace(self, label: str) -> dict[str, Any]:
+        """The Pi's GET /api/objects/smoothing/trace?label= reply: the `label` and its `steps` (a list)."""
+        ...
+
+    def story(self, label: str) -> dict[str, Any]:
+        """The Pi's GET /api/objects/<label>/story reply: `label`, `timeline` (a list) and `photos`. When the Pi has
+        nothing to tell about it, the empty story: {"label": label, "timeline": [], "photos": []}."""
+        ...
+
+    def photo(self, photo_id: str) -> bytes | None:
+        """One of the story's pictures, the Pi's GET /api/objects/photo/<id> (a JPEG's bytes); None once it's gone
+        there."""
         ...
 
 
@@ -1306,4 +1357,20 @@ class CloudSending(PeriodicWorker, Protocol):
         """{linked, stopped, last_sent_ts, waiting}: whether a server is linked, whether the server said it
         doesn't know us any more, when something was last sent (None: never), and how many events wait to go.
         Never the token."""
+        ...
+
+
+@runtime_checkable
+class CloudLinking(Protocol):
+    """The Pi as the cloud website finds it on the home network, and links it with one click
+    (desktalk/core/cloud/linker.py)."""
+
+    def hello(self) -> CloudHello:
+        """Its name and whether it is linked: nothing else (no events, no server address, no device id)."""
+        ...
+
+    def link(self, server: str, code: str, caller: str) -> None:
+        """Trade the one-time `code` at `server` for a link, save it and say so out loud. `caller` is the address
+        the offer came from: `server` must be that same home network address. Raises CloudLinkRefused (with its
+        `kind`), and then nothing is saved."""
         ...

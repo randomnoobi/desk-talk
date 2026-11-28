@@ -174,6 +174,22 @@ class AgentsSettings(_Section):
         return self.leave_after_sec * step.steady
 
 
+class SensitivityReviewSettings(_Section):
+    """The sensitivity slider moving by itself (desktalk/core/agents/sensitivity_review.py)."""
+
+    enabled: bool                     # the Settings page's "Adjust by itself" switch starts like this
+    check_every_min: PositiveNumber
+    look_back_hours: PositiveNumber
+    min_watch_hours: ZeroOrMore
+    wait_after_you_change_hours: ZeroOrMore
+    wait_before_undo_hours: ZeroOrMore
+    blink_sec: PositiveNumber
+    jumpy_per_hour: PositiveNumber
+    missed_min_sec: PositiveNumber
+    missed_at_least: PositiveInt
+    changes_kept: PositiveInt
+
+
 class PresenceSettings(_Section):
     appear_after_sec: ZeroOrMore
     disappear_after_sec: ZeroOrMore
@@ -266,7 +282,7 @@ class EdgeProximity(_Section):
 
 class DangerZone(_Section):
     expand: ZeroOrMore
-    base_share: Annotated[float, Field(gt=0, le=1)] = 1.0     # left out = the whole box (as before it existed)
+    base_share: Annotated[float, Field(gt=0, le=1)] = 1.0     # left out = the whole box
     label: str
 
 
@@ -568,6 +584,7 @@ class CloudSettings(_Section):
     totals_every_min: PositiveNumber
     goals_every_hours: PositiveNumber
     error_text_chars: PositiveInt
+    name_max_chars: PositiveInt          # most letters of the name the Pi gives the cloud website
 
 
 class SnapshotsSettings(_Section):
@@ -1009,6 +1026,7 @@ class AppConfig(_Section):
     pi: PiSettings
     detector: DetectorSettings
     agents: AgentsSettings
+    sensitivity_review: SensitivityReviewSettings
     presence: PresenceSettings
     object_states: ObjectStatesSettings
     clock: ClockSettings
@@ -1042,7 +1060,6 @@ class AppConfig(_Section):
     prompts: Prompts                  # config/prompts.yaml, with the settings blanks filled in
     secrets: Secrets
     env_applied: dict[str, str]       # .env name → the setting it changed, e.g. {'OLLAMA_MODEL': 'llm.ollama_model'}
-    env_moved: tuple[str, ...]        # old .env names that are set but no longer used
     root: Path                        # the project folder; relative paths in the settings are under it
 
     @property

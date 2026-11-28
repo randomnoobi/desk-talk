@@ -3,8 +3,8 @@
 Every web address (route) the Desk Talk servers answer, grouped by area: what it does, who calls it, and
 who may call it. Where this page and the code disagree, the code is right.
 
-There are 85 routes in all: 61 on the main server (24 of them for the developer page), 3 on the detector service
-and 21 on the cloud server.
+There are 93 routes in all: 67 on the main server (24 of them for the developer page), 3 on the detector service
+and 23 on the cloud server.
 
 ## Three servers
 
@@ -126,6 +126,15 @@ and 21 on the cloud server.
   desk"). Access: anyone on the network
 - GET /api/objects/photo/{photo_id}: One of its pictures (JPEG, without the box: the page draws it). 404 when it's
   gone. Called by: web_app/app.js. Access: anyone on the network
+- GET /api/objects/states: Each object's state now, the changes since ?since=\<time\>, and now (the time by this
+  server's clock): the same reply as GET /api/dev/states. Only names, states and times. Called by: GET
+  /api/dev/states on a computer whose camera is the Pi. Access: anyone on the network
+- GET /api/objects/smoothing: The objects that have a smoothing trace: the same reply as GET /api/dev/smoothing.
+  Called by: GET /api/dev/smoothing on a computer whose camera is the Pi. Access: anyone on the network
+- GET /api/objects/smoothing/trace: What the smoothing made of one object's last pictures, oldest first
+  (confidence numbers and times, no pictures), and the rules this server smooths with: the same reply as GET
+  /api/dev/smoothing/trace. ?label=pen%2Fpencil works; an object never seen gives an empty list. Called by: GET
+  /api/dev/smoothing/trace on a computer whose camera is the Pi. Access: anyone on the network
 
 - The reply is the same as GET /api/dev/objects/{label} (see the developer page below), read by the same code
   (desktalk/web/stories.py): {"label", "timeline": [step], "photos": [photo]}. Each step has what, the
@@ -158,16 +167,18 @@ and 21 on the cloud server.
   tests/e2e/test_page.py. Access: anyone on the network
 - POST /api/habits/log: A habit button: a sip, a break, some sunlight, a snack. Called by: web_app/app.js. Access:
   anyone on the network
-- GET /api/preferences: Wake time, bedtime, quiet hours, and the sensitivity step. Called by: web_app/app.js.
-  Access: anyone on the network
+- GET /api/preferences: Wake time, bedtime, quiet hours, the sensitivity step, and whether that step may move by
+  itself (auto_sensitivity). Called by: web_app/app.js. Access: anyone on the network
 - PUT /api/preferences: Change them. Only the fields sent change. Called by: web_app/app.js. Access: anyone on the
   network
 
 - POST /api/habits/log: {"habit": "hydration", "action": "glass", ...}. Any other field (ml,
   minutes, label ...) goes to the tracker. 400 for an unknown habit.
 - PUT /api/preferences: {"wake_time": "06:30", "bed_time": ..., "quiet_enabled": ..., "quiet_start_hour":
-  ..., "quiet_end_hour": ..., "sensitivity": 2}. sensitivity is the step of agents.sensitivity_steps,
-  0 (Picky) to 4 (Eager); a number past either end is kept at that end, and anything else is a 400.
+  ..., "quiet_end_hour": ..., "sensitivity": 2, "auto_sensitivity": true}. sensitivity is the step of
+  agents.sensitivity_steps, 0 (Picky) to 4 (Eager); a number past either end is kept at that end, and anything
+  else is a 400. auto_sensitivity is the Settings page's "Adjust by itself" switch (it starts like
+  sensitivity_review.enabled).
   Replies {"ok": true, "preferences": {...}}; 400 for a value that isn't valid.
 
 ### Event log
@@ -195,10 +206,18 @@ number, kept between 1 and the most web.list_sizes allows; anything else is a 40
   on the Pi, empty on a computer), and when it is set the page says the Pi starts its own camera. Otherwise (on a
   computer) the page links to the Pi's own Desk Talk at address (dev.pi_address), since the Pi's camera sends its
   pictures there. Called by: web_app/app.js (on start), tests/e2e/test_page.py. Access: anyone on the network
+- GET /api/sensitivity_review: Whether the sensitivity slider may move by itself, the reviewer's newest look back,
+  and the moves it made (newest first, at most sensitivity_review.changes_kept). The Settings page shows the newest
+  move's words and when. Called by: web_app/app.js (when the Settings page opens). Access: anyone on the network
 
 - PUT /api/rules: {"danger_zones": ..., "edge_proximity": ..., "chain_reaction": ..., "temporal": ...,
   "desk_outline": [[x, y], ...]}. Only the parts sent change; each corner is 0 to 1 of the picture. An
   empty body is a 400. Replies {"ok": true}.
+- GET /api/sensitivity_review: {"enabled": true, "last": {...} or null, "moves": [{...}, ...]}. Each look back
+  is {"ts", "from_step", "to_step", "why", "watched_hours", "blinks", "misses", "step", "says"}: why is one of
+  SENSITIVITY_WHYS in desktalk/domain/agents.py, step the name of the step it left the slider at, and says
+  what the page shows for a move (ui.sensitivity_moved_pickier or ui.sensitivity_moved_easier in
+  config/prompts.yaml, filled in), or null when it left the slider alone.
 
 ### Pi
 
@@ -228,6 +247,18 @@ The camera container (raspberry_pi/camera/) is the only caller. All three need t
   "last_sent_ts", "waiting"}. stopped means the server no longer knows it, so it needs linking again. waiting is
   how many events were still to go at its last try, so it doesn't count ones written since. Called by:
   web_app/app.js (the line in Settings). Access: anyone on the network
+- GET /api/cloud/hello: "Who are you": {"desk_talk": "pi", "name", "linked"}. The cloud website's search for Pis
+  on the home network knocks here on each address, from the person's browser, so this route alone answers with
+  Access-Control-Allow-Origin: * (the page can read it from another address). Called by: the cloud website's
+  Find Pis on my network button (cloud/web/src/api.ts, findPis), only to find Pis. Access: anyone on the network
+- POST /api/cloud/link: "Link to this server with this code": body {"server", "code"}, where server is an http or
+  https address. Trades the code with the server, saves the link and replies {"linked": true}. An error is
+  {"error": "plain words", "kind": "a kind"}, the kind saying why for the cloud server: 400 bad_request for a bad
+  body or a bad address, 400 refused for a code the server refused (its reason in the words); 403 not_caller when
+  server is not a private home network address equal to the address the request came from; 409 already_linked,
+  busy (another offer is being worked on) or not_saved (saving is off, so the link would not last); 502
+  unavailable when the server could not be reached. Called by: the cloud website's Link button, through the cloud
+  server (POST /api/pis/link). Access: anyone on the network
 
 ### Developer page (this computer only)
 
@@ -244,19 +275,35 @@ has "demo": true), and a pretend sip counts in today's water.
 - GET /api/dev/settings: The page's numbers, so it keeps no copies: how often to ask again, the checks' names, the
   System tab's limits, the smoothing settings, the most rows a query shows, the data folder. Called by: The page, once
   when it opens. Access: this computer and its own page only
-- GET /api/dev/states: Each object's state now, and the changes since ?since=\<time\>. Called by: Live tab. Access:
-  this computer and its own page only
-- GET /api/dev/smoothing: The objects that have a smoothing trace. Called by: Live tab. Access: this computer and
-  its own page only
+- GET /api/dev/states: Each object's state now, and the changes since ?since=\<time\>.
+  On a computer whose camera is the Pi (camera.source: pi, web.public_address empty), the Pi's own GET /api/objects/states,
+  fetched from dev.pi_address, with "from": "pi" and "address" added; anywhere else this server's own, with
+  "from": "here" and "address": "". 502 with dev.pi_objects_unreachable's words when the Pi doesn't answer
+  within dev.pi_stats_timeout_sec. Called by: Live tab. Access: this computer and its own page only
+- GET /api/dev/smoothing: The objects that have a smoothing trace.
+  On a computer whose camera is the Pi (camera.source: pi, web.public_address empty), the Pi's own GET /api/objects/smoothing,
+  fetched from dev.pi_address, with "from": "pi" and "address" added; anywhere else this server's own, with
+  "from": "here" and "address": "". 502 with dev.pi_objects_unreachable's words when the Pi doesn't answer
+  within dev.pi_stats_timeout_sec. Called by: Live tab. Access: this computer and its own page only
 - GET /api/dev/smoothing/trace: What the smoothing made of one object's last pictures, oldest first.
   ?label=pen%2Fpencil (a query, so a label with a slash works); an object never seen gives an empty list, not an
-  error. Called by: Live tab. Access: this computer and its own page only
+  error. On a computer whose camera is the Pi (camera.source: pi, web.public_address empty), the Pi's own GET /api/objects/smoothing/trace,
+  fetched from dev.pi_address, with "from": "pi" and "address" added; anywhere else this server's own, with
+  "from": "here" and "address": "". 502 with dev.pi_objects_unreachable's words when the Pi doesn't answer
+  within dev.pi_stats_timeout_sec. Called by: Live tab. Access: this computer and its
+  own page only
 - GET /api/dev/objects/{label}: One kind of object's whole trace: its state changes since the camera started and its
   chat joins, leaves and refusals (with why), oldest first, each with the picture taken for it, and its pictures.
-  pen%2Fpencil works for a word with a slash; an object never seen gives empty lists. Called by: Live tab. Access:
-  this computer and its own page only
-- GET /api/dev/objects/photo/{photo_id}: One trace picture (JPEG). 404 when it's gone. Called by: Live tab. Access:
-  this computer and its own page only
+  pen%2Fpencil works for a word with a slash; an object never seen gives empty lists.
+  On a computer whose camera is the Pi (camera.source: pi, web.public_address empty), the Pi's own GET /api/objects/{label}/story (its 404 for an object it never saw is the empty story here),
+  fetched from dev.pi_address, with "from": "pi" and "address" added; anywhere else this server's own, with
+  "from": "here" and "address": "". 502 with dev.pi_objects_unreachable's words when the Pi doesn't answer
+  within dev.pi_stats_timeout_sec. Called by:
+  Live tab. Access: this computer and its own page only
+- GET /api/dev/objects/photo/{photo_id}: One trace picture (JPEG). 404 when it's gone. On a computer whose camera
+  is the Pi, fetched from the Pi's own GET /api/objects/photo/{photo_id} at dev.pi_address (404 when it's gone
+  there; 502 with dev.pi_objects_unreachable's words when the Pi doesn't answer, or answers with something that
+  isn't a JPEG). Called by: Live tab. Access: this computer and its own page only
 - GET /api/dev/tests: Every test the Checks tab lists (dev.collect_markers), slow ones marked. Called by: Checks
   tab. Access: this computer and its own page only
 - POST /api/dev/runs: Start a run: every step in dev.checks, or some tests by id. One run at a time. Called by:
@@ -310,12 +357,19 @@ has "demo": true), and a pretend sip counts in today's water.
 - GET /api/dev/settings: {"poll_sec", "checks": [names], "health": {...}, "pi_hot": {"warning_c", "serious_c"}, "trace_pictures",
   "trace_events_kept", "trace_photos_kept", "trace_step_photos_kept", "sql_max_rows", "data_folder", "object_states": {"on_confidence", "off_confidence", "appear_sec",
   "gone_sec", "window_pictures", "vote_share"}, "scenarios": {"countdown_default_sec", "countdown_max_sec",
-  "waiting_max"}, "pi_log": {"sources": [{"name", "label"}], "keep_lines"}}.
+  "waiting_max"}, "pi_log": {"sources": [{"name", "label"}], "keep_lines"}}. object_states are this server's
+  smoothing numbers, with the waits the sensitivity slider has now; a smoothing trace brings its own (rules).
 - GET /api/dev/states: {"objects": {label: {"state", "since"}}, "watched_since", "changes": [{"ts",
-  "label", "change"}]}.
-- GET /api/dev/smoothing: {"labels": [...]}. /api/dev/smoothing/trace: {"label", "steps": [...]};
+  "label", "change"}], "now", "from", "address"}. now is when it answered, by the clock of the server that
+  answered (the Pi's, from the Pi): the page measures "for 5 s" and the last minute's flips from it, so a Pi clock
+  that is off from the computer's doesn't throw them. It, /api/dev/smoothing, /api/dev/smoothing/trace and
+  /api/dev/objects/{label} each add "from": "pi" | "here" and "address", like /api/dev/health.
+- GET /api/dev/smoothing: {"labels": [...]}. /api/dev/smoothing/trace: {"label", "steps": [...],
+  "rules": {"on_confidence", "off_confidence", "appear_sec", "gone_sec", "window_pictures", "vote_share"}};
   each step has ts, conf, box_seen, votes_yes, votes_total, seen, center, phase, heading
-  and waiting_sec.
+  and waiting_sec. rules are the numbers the answering server smoothed with (the same keys as
+  /api/dev/settings' object_states; the Pi's own, from the Pi, whose settings and sensitivity may differ): the
+  chart draws its lines, vote mark and countdown with them.
 - GET /api/dev/objects/{label} (and GET /api/objects/{label}/story): {"label", "timeline": [{"ts",
   "source": "state" | "chat" | "photo", "kind", "what", "confidence", "seen_for_sec", "on_desk", "step",
   "before", "after", "photo"}], "photos": [photo]}, where a photo is {"id", "ts", "why", "confidence",
@@ -447,6 +501,18 @@ All of these need the login, and each reaches only that person's own things.
 - PATCH /api/devices/{device_id}: Rename a Pi.
 - DELETE /api/devices/{device_id}: Remove a Pi: cancels its token and keeps its history.
 - DELETE /api/devices/{device_id}/data: Delete a Pi and everything kept for it.
+- GET /api/pis/where_to_look: Where and how the page looks for Pis on the home network; the browser does the
+  knocking, never this server: {"addresses", "port", "wait_ms", "at_once", "name_max_chars", "reply_max_kb"}.
+  addresses is every address of the network around PUBLIC_URL (its /24, find_pis.network_prefix) but its own,
+  lowest first. The page asks each one's GET /api/cloud/hello on port (find_pis.pi_port), at_once at a time,
+  waits wait_ms (find_pis.knock_timeout_sec) for each, cuts a name to name_max_chars (pairing.name_max_chars) and
+  reads no reply bigger than reply_max_kb. 409, in plain words, when PUBLIC_URL gives no private network to search.
+- POST /api/pis/link: Link a found Pi: body {"address", "time_zone"}. Makes a one-time code and offers it to that
+  Pi. Replies {"linked": true}, also when the Pi didn't answer in time but had already used the code. 400 for an
+  address that isn't one of where_to_look's or a bad time zone; 409 when that Pi is already linked, is linking
+  already, or isn't saving (each in its own words); 502 when the Pi refused (its reason, cut to
+  find_pis.reason_max_chars), only links to the computer asking and PUBLIC_URL isn't it, couldn't reach this
+  server at PUBLIC_URL, or didn't answer. The Pi's kind decides which; without one, its status does.
 - GET /api/reports: Their weekly reports, newest week first, with each Pi's name and no report text. ?device_id=
   for one Pi.
 - GET /api/reports/{report_id}: One report.

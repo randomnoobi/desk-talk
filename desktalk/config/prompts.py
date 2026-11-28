@@ -200,6 +200,7 @@ BLANKS: dict[str, tuple[str, ...]] = {
     'cloud.link_saved': ('server', 'device_id'),
     'cloud.link_bad_address': ('server',),
     'cloud.link_no_answer': ('server', 'error'),
+    'cloud.offer_linked_log': ('server',),
     'lens.pi_hot': ('temp',),
     'lens.pi_clock': ('seconds', 'way'),
     'lens.pi_very_hot': ('temp',),
@@ -219,6 +220,8 @@ BLANKS: dict[str, tuple[str, ...]] = {
     'camera.cutoff_title': ('object', 'side'),
     'ui.sensitivity_step': ('name', 'sure', 'join_sec', 'appear_sec', 'gone_sec', 'move_percent', 'leave_min',
                             'new_sure', 'new_join_sec'),
+    'ui.sensitivity_moved_pickier': ('step', 'per_hour'),
+    'ui.sensitivity_moved_easier': ('step', 'count'),
     'server.other_camera': ('source', 'kind'),
     'dev.outside_data_folder': ('path',),
     'dev.is_a_folder': ('path',),
@@ -238,6 +241,7 @@ BLANKS: dict[str, tuple[str, ...]] = {
     'dev.cannot_fire': ('name', 'thing', 'where'),
     'dev.pi_stats_unreachable': ('address', 'problem'),
     'dev.pi_health_unreachable': ('address', 'problem'),
+    'dev.pi_objects_unreachable': ('address', 'problem'),
     'dev.pi_log.unknown_source': ('name',),
     'dev.pi_log.connecting': ('command',),
     'dev.pi_log.reconnecting': ('since', 'command'),
@@ -706,6 +710,9 @@ class UiWords(_Section):
     starter_counters: Words
     sensitivity_intro: str            # the Settings page: what the sensitivity slider covers...
     sensitivity_step: str             # ...and what one step does (blanks in BLANKS)
+    sensitivity_auto: str             # the switch that lets the slider move by itself...
+    sensitivity_moved_pickier: str    # ...and what it says after it moved (blanks in BLANKS)
+    sensitivity_moved_easier: str
 
 
 class ObjectStoryWords(_Section):
@@ -745,7 +752,8 @@ class DetectionWords(_Section):
 
 class CloudWords(_Section):
     """The cloud sender's words: the status line on the Settings page, its log lines, and what
-    scripts/link_cloud.py says (desktalk/core/cloud/, scripts/link_cloud.py)."""
+    scripts/link_cloud.py says, and why the Pi says no to a link the cloud website offers
+    (desktalk/core/cloud/, scripts/link_cloud.py)."""
 
     status_off: str
     status_on: str
@@ -761,6 +769,14 @@ class CloudWords(_Section):
     link_bad_address: str
     link_code_refused: str
     link_no_answer: str
+    offer_bad: str
+    offer_not_caller: str
+    offer_already_linked: str
+    offer_busy: str
+    offer_not_saved: str
+    offer_linked_title: str
+    offer_linked_said: str
+    offer_linked_log: str
 
 
 class DemoWords(_Section):
@@ -807,6 +823,7 @@ class DevWords(_Section):
     query_timed_out: str
     pi_stats_unreachable: str
     pi_health_unreachable: str
+    pi_objects_unreachable: str
     not_built: str
     unknown_scenario: str
     countdown_out_of_range: str

@@ -9,11 +9,46 @@ full story: what was wrong, what changed, and the checks that were run. What a p
 - **The phone camera is gone.** The app takes its pictures from the Pi, or from a webcam when you work on it on a
   computer. The phone page (`phone_camera/`), its HTTPS server, certificate and QR code, the tilt check that told
   you the phone got bumped, and the `camera.phone_*` settings are removed, along with the `cryptography` and
-  `qrcode` packages. An old `camera.phone_*` line in `settings.local.yaml` is left out with a log line, and
-  `camera.source: phone` stops the start with a plain message. If you used the phone camera, you can delete
+  `qrcode` packages. A `camera.phone_*` line or `camera.source: phone` left in your own settings file stops the start
+  with a plain message naming it. If you used the phone camera, you can delete
   `certs/desk-talk.crt` and `certs/desk-talk.key` (the phone page's certificate and its key): nothing uses them
   now. The phone on your desk (the phone-free habit) and notifications on your phone through ntfy work as before.
   The unused `docs/diagrams/` pictures and the finished desk-test plan in `benchmarks/` are gone too.
+- **Ready to publish: old versions, dead code and personal files gone**
+  ([#26](https://github.com/randomnoobi/desk-talk/pull/26)). The upgrade paths for old installs are removed: the
+  old `.env` names and moved or retired settings (a retired key in your settings file is now an unknown-setting
+  error), the old Pi install's cleanup, the camera's first upload format (`POST /api/pi/frame` takes only multipart
+  now), old database columns and the `dnd_*` preference names. Comments that told the history are gone, and tests
+  named after past work say what they check. `.claude/`, `desk-talk.code-workspace` and `benchmarks/results/` are
+  no longer in git; a checkout that had them loses them on the next pull, and
+  `git restore --source=1b7f602 -- .claude desk-talk.code-workspace` brings them back (they're ignored from then on).
+- **Find a Pi on the home network and link it from the cloud website**
+  ([#29](https://github.com/randomnoobi/desk-talk/pull/29)). The website's **Find Pis on my network** button has
+  the browser knock on the home network's addresses (`GET /api/pis/where_to_look` says which), lists the Pis that
+  answer the Pi's `GET /api/cloud/hello`, and **Link** links one with no command on the Pi
+  (`POST /api/pis/link` → the Pi's `POST /api/cloud/link`). The Pi only takes a link from a home network address
+  that is the machine asking, and its web servers no longer trust forwarded headers. The command way stays.
+- **The developer page's Live tab shows the Pi's objects**
+  ([#30](https://github.com/randomnoobi/desk-talk/pull/30)). On a computer whose camera is the Pi, the Live tab
+  (Now, Changes, Object trace and its pictures) asks the Pi's own Desk Talk, through three new read-only routes
+  on the Pi (`/api/objects/states`, `/api/objects/smoothing`, `/api/objects/smoothing/trace`), and says so.
+  Pictures still never go to the cloud server or ntfy.
+- **The real-Pi tests wait for the camera's first status line**
+  ([#28](https://github.com/randomnoobi/desk-talk/pull/28)) after a restart, up to two status lines'
+  time plus the camera's warm-up, instead of failing straight away.
+
+## 2026-11-23
+
+- **The sensitivity slider can move by itself** ([#27](https://github.com/randomnoobi/desk-talk/pull/27)). Every hour Desk Talk looks back at what the camera saw and what
+  that turned into. When things keep flashing on and off (put down and taken away again within 15 seconds, 6 times an
+  hour or more), it moves the Settings page's slider one step pickier. When something with a character of its own
+  stays in view for a minute or more but isn't quite sure enough for this step, though the next easier step would
+  take it, and didn't join the chat (3 times or more), it moves one step easier. Things off the marked desk don't
+  count. No AI, on the Pi. It starts fresh, judging only what comes after its first look. After you move the slider
+  yourself it waits a day, and after it moves the slider itself it waits a day before moving it back the other way.
+  The Settings page has a switch to turn this off and says why it last moved. Numbers in `sensitivity_review:` in
+  `config/settings.yaml`; `GET /api/sensitivity_review` shows what it found. The event log's intervals now keep the
+  picture's size.
 
 ## 2026-11-21
 

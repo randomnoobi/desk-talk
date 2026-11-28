@@ -23,11 +23,12 @@ What gets checked depends on `reply`:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import cv2
 
+from desktalk_shared.wire import PiHealth, UploadInfo, encode_upload
 from tests.conftest import blank_frame
 
 from .client import THIS_COMPUTER
@@ -51,13 +52,24 @@ def _jpeg() -> bytes:
 
 PICTURE = _jpeg()                     # a real 640x480 JPEG
 
-# What the old raspberry_pi/camera_node.py sent with each picture (upload format 1, still accepted).
-PI_HEADERS = {'Content-Type': 'image/jpeg', 'X-Desk-Key': PAIR_KEY, 'X-Frame-Id': 'pi-000042',
-              'X-Taken-At': '1792569600.250', 'X-Pi-Camera': 'picamera2', 'X-Pi-Photos': '42',
-              'X-Pi-Free-MB': '1234', 'X-Pi-Last-Cleanup': '1792569000', 'X-Lux': '312.5'}
-# A USB camera on the Pi: no light level, and the Pi sends blank counts when it doesn't know them.
-PI_USB_HEADERS = {**{k: v for k, v in PI_HEADERS.items() if k != 'X-Lux'},
-                  'X-Pi-Camera': 'usb', 'X-Pi-Photos': '', 'X-Pi-Free-MB': ''}
+# What the Pi's camera program sends with each picture (desktalk_shared.wire.encode_upload).
+PI_INFO = UploadInfo(frame_id='pi-000042', taken_at=1792569600.25, lux=312.5,
+                     health=PiHealth(camera='picamera2', photos_stored=42, disk_free_mb=1234,
+                                     last_cleanup_ts=1792569000))
+# A USB camera on the Pi: no light level, and no counts when it doesn't know them.
+PI_USB_INFO = replace(PI_INFO, lux=None, health=PiHealth(camera='usb', last_cleanup_ts=1792569000))
+
+
+def _pi_upload(picture: bytes, info: UploadInfo = PI_INFO) -> tuple[bytes, dict]:
+    """The body of one upload and the headers that go with it."""
+    body, content_type = encode_upload(picture, info)
+    return body, {'Content-Type': content_type, 'X-Desk-Key': PAIR_KEY}
+
+
+PI_UPLOAD, PI_HEADERS = _pi_upload(PICTURE)
+PI_USB_UPLOAD, PI_USB_HEADERS = _pi_upload(PICTURE, PI_USB_INFO)
+PI_NO_PICTURE, PI_NO_PICTURE_HEADERS = _pi_upload(b'')
+PI_NOT_A_JPEG, PI_NOT_A_JPEG_HEADERS = _pi_upload(b'this is not a picture')
 KEY = {'X-Desk-Key': PAIR_KEY}
 # What the Pi's camera program sends with each heartbeat (raspberry_pi/camera/heartbeat.py).
 HEARTBEAT = {'health': {'camera': 'picamera2', 'photos_stored': 42, 'disk_free_mb': 1234, 'last_cleanup_ts': 1792569000,
@@ -131,18 +143,23 @@ CASES = [
     Case('pi-config', 'GET', '/api/pi/config', 200, desk='fresh', headers=KEY),
     Case('pi-config-wrong-key', 'GET', '/api/pi/config', 403, desk='fresh', headers=WRONG_KEY),
     Case('pi-config-no-key', 'GET', '/api/pi/config', 403, desk='fresh'),
-    Case('pi-frame', 'POST', '/api/pi/frame', 200, desk='fresh', data=PICTURE, headers=PI_HEADERS),
-    Case('pi-frame-usb-camera', 'POST', '/api/pi/frame', 200, desk='fresh', data=PICTURE, headers=PI_USB_HEADERS),
-    Case('pi-frame-wrong-key', 'POST', '/api/pi/frame', 403, desk='fresh', data=PICTURE,
+    Case('pi-frame', 'POST', '/api/pi/frame', 200, desk='fresh', data=PI_UPLOAD, headers=PI_HEADERS),
+    Case('pi-frame-usb-camera', 'POST', '/api/pi/frame', 200, desk='fresh', data=PI_USB_UPLOAD,
+         headers=PI_USB_HEADERS),
+    Case('pi-frame-wrong-key', 'POST', '/api/pi/frame', 403, desk='fresh', data=PI_UPLOAD,
          headers={**PI_HEADERS, **WRONG_KEY}),
-    # An empty upload is a bad picture like any other (the Flask server crashed inside OpenCV: 500).
-    Case('pi-frame-no-picture', 'POST', '/api/pi/frame', 400, desk='fresh', data=b'', headers=PI_HEADERS),
-    Case('pi-frame-not-a-jpeg', 'POST', '/api/pi/frame', 400, desk='fresh', data=b'this is not a picture',
-         headers=PI_HEADERS),
-    Case('pi-frame-camera-is-webcam', 'POST', '/api/pi/frame', 409, desk='webcam', data=PICTURE,
+    # An empty picture is a bad picture like any other.
+    Case('pi-frame-no-picture', 'POST', '/api/pi/frame', 400, desk='fresh', data=PI_NO_PICTURE,
+         headers=PI_NO_PICTURE_HEADERS),
+    Case('pi-frame-not-a-jpeg', 'POST', '/api/pi/frame', 400, desk='fresh', data=PI_NOT_A_JPEG,
+         headers=PI_NOT_A_JPEG_HEADERS),
+    # Only multipart uploads are taken: a bare JPEG as the body is refused.
+    Case('pi-frame-not-multipart', 'POST', '/api/pi/frame', 400, desk='fresh', data=PICTURE,
+         headers={'Content-Type': 'image/jpeg', **KEY}),
+    Case('pi-frame-camera-is-webcam', 'POST', '/api/pi/frame', 409, desk='webcam', data=PI_UPLOAD,
          headers=PI_HEADERS),
     Case('live-after-pi-frame', 'GET', '/api/live', 200, desk='fresh',
-         before=(Step('POST', '/api/pi/frame', data=PICTURE, headers=PI_HEADERS),),
+         before=(Step('POST', '/api/pi/frame', data=PI_UPLOAD, headers=PI_HEADERS),),
          values={'camera': True, 'camera_source': 'pi'}),
     # The Pi's heartbeat: how it is doing, on a timer of its own, so its temperature keeps coming without pictures.
     Case('pi-heartbeat', 'POST', '/api/pi/heartbeat', 200, desk='fresh', json=HEARTBEAT, headers=KEY),
@@ -158,7 +175,7 @@ CASES = [
                  'checks.pi_temperature.value': 61.5, 'pi.cpu_temp_c': 61.5}),
     # What the Pi last said about itself is on the Log status now (the developer page reads it).
     Case('log-status-after-pi-frame', 'GET', '/api/log/status', 200, desk='fresh',
-         before=(Step('POST', '/api/pi/frame', data=PICTURE, headers=PI_HEADERS),),
+         before=(Step('POST', '/api/pi/frame', data=PI_UPLOAD, headers=PI_HEADERS),),
          values={'camera.frames_received': 1, 'camera.pi.last_frame_id': 'pi-000042',
                  'camera.pi.photos_stored': 42, 'camera.pi.disk_free_mb': 1234}),
 
@@ -182,6 +199,16 @@ CASES = [
          values={'error': "The camera hasn't seen pen/pencil yet."}),
     Case('object-photo', 'GET', '/api/objects/photo/{story_photo_id}', 200, reply=FILE, starts_with=JPEG_START),
     Case('object-photo-gone', 'GET', '/api/objects/photo/nope', 404, reply=STATUS),
+    # what the camera sees, for a computer whose camera is the Pi to ask the Pi (any device on the Wi-Fi may ask)
+    Case('objects-states', 'GET', '/api/objects/states?since=0', 200),
+    Case('objects-states-nothing-seen', 'GET', '/api/objects/states', 200, desk='fresh'),
+    Case('objects-states-bad-since', 'GET', '/api/objects/states?since=yesterday', 400),
+    Case('objects-states-other-computer', 'GET', '/api/objects/states?since=0', 200, from_ip=LAN_DEVICE),
+    Case('objects-smoothing', 'GET', '/api/objects/smoothing', 200),
+    Case('objects-smoothing-trace', 'GET', '/api/objects/smoothing/trace?label=cup', 200, values={'label': 'cup'}),
+    Case('objects-smoothing-trace-never-seen', 'GET', '/api/objects/smoothing/trace?label=pen%2Fpencil', 200,
+         values={'label': 'pen/pencil', 'steps': []}),
+    Case('objects-smoothing-trace-no-label', 'GET', '/api/objects/smoothing/trace', 400),
 
     # ── Live status ──
     Case('live', 'GET', '/api/live', 200),
@@ -251,8 +278,8 @@ CASES = [
     Case('preferences-put-sensitivity', 'PUT', '/api/preferences', 200, json={'sensitivity': 0},
          values={'preferences.sensitivity': 0}),
     Case('preferences-put-bad-sensitivity', 'PUT', '/api/preferences', 400, json={'sensitivity': 'abc'}),
-    Case('preferences-put-old-names', 'PUT', '/api/preferences', 200, json={'dnd_enabled': True, 'dnd_start_hour': 21},
-         values={'preferences.quiet_enabled': True, 'preferences.quiet_start_hour': 21}),
+    Case('preferences-put-auto-sensitivity', 'PUT', '/api/preferences', 200, json={'auto_sensitivity': False},
+         values={'preferences.auto_sensitivity': False}),
     Case('preferences-after-put', 'GET', '/api/preferences', 200,
          before=(Step('PUT', '/api/preferences', {'wake_time': '06:30'}),), values={'wake_time': '06:30'}),
 
@@ -263,7 +290,7 @@ CASES = [
     Case('log-events-alerts-only', 'GET', '/api/log/events?types=alert&limit=2', 200),
     Case('log-events-other-day', 'GET', '/api/log/events?day=2026-10-20', 200, values={'day': '2026-10-20'}),
     Case('log-events-bad-day', 'GET', '/api/log/events?day=yesterday', 200, values={'day': '2026-10-21'}),
-    Case('log-events-bad-limit', 'GET', '/api/log/events?limit=all', 400),     # the Flask server crashed: 500
+    Case('log-events-bad-limit', 'GET', '/api/log/events?limit=all', 400),
     Case('log-status', 'GET', '/api/log/status', 200),
     Case('log-status-nothing-seen', 'GET', '/api/log/status', 200, desk='fresh'),
 
@@ -275,11 +302,29 @@ CASES = [
     Case('rules-put-too-few-corners', 'PUT', '/api/rules', 400, json={'desk_outline': [[0, 0], [1, 0]]}),
     Case('rules-put-bad-outline', 'PUT', '/api/rules', 400, json={'desk_outline': 'the whole desk'}),
     Case('rules-put-empty', 'PUT', '/api/rules', 400, json={}),
-    Case('ui-settings', 'GET', '/api/ui_settings', 200, values={'web.refresh_ms.live': 1500, 'lens_card.id': 'lens'}),
+    Case('ui-settings', 'GET', '/api/ui_settings', 200,
+         values={'web.refresh_ms.live': 1500, 'lens_card.id': 'lens',
+                 'sensitivity_auto': 'Adjust by itself, from what the camera has been seeing'}),
+    # the slider moving by itself: the reviewer hasn't looked yet on these desks (its first look is an hour in)
+    Case('sensitivity-review', 'GET', '/api/sensitivity_review', 200,
+         values={'enabled': True, 'last': None, 'moves': []}),
+    Case('sensitivity-review-switched-off', 'GET', '/api/sensitivity_review', 200, desk='fresh',
+         before=(Step('PUT', '/api/preferences', {'auto_sensitivity': False}),), values={'enabled': False}),
 
     # ── The cloud server (optional): the desks here are not linked to one ──
     Case('cloud-status', 'GET', '/api/cloud/status', 200,
          values={'linked': False, 'stopped': False, 'last_sent_ts': None, 'waiting': 0}),
+    # The cloud website looking for Pis on the home network, and offering one a link. Nothing here reaches a claim:
+    # the offers are refused first (a bad body, or a server that isn't the device asking).
+    Case('cloud-hello', 'GET', '/api/cloud/hello', 200, from_ip=LAN_DEVICE,
+         values={'desk_talk': 'pi', 'linked': False}),
+    # A refusal says why in `kind` too, which the cloud server reads to pick its own words (docs/API.md).
+    Case('cloud-link-bad-body', 'POST', '/api/cloud/link', 400, from_ip=LAN_DEVICE, json={'server': 5},
+         values={'kind': 'bad_request'}),
+    Case('cloud-link-bad-address', 'POST', '/api/cloud/link', 400, from_ip=LAN_DEVICE,
+         json={'server': f'ftp://{LAN_DEVICE}', 'code': 'ABCD-EFGH'}, values={'kind': 'bad_request'}),
+    Case('cloud-link-not-the-caller', 'POST', '/api/cloud/link', 403, from_ip=LAN_DEVICE,
+         json={'server': 'http://192.168.1.9:8080', 'code': 'ABCD-EFGH'}, values={'kind': 'not_caller'}),
 
     # ── The developer page (dev_ui/ at /dev/, and /api/dev/...) ──
     Case('dev-page-not-built', 'GET', '/dev/', 200, desk='fresh', reply=FILE, starts_with=HTML_START),
@@ -293,17 +338,24 @@ CASES = [
     Case('dev-settings-other-computer', 'GET', '/api/dev/settings', 403, desk='fresh', from_ip=LAN_DEVICE),
     Case('dev-settings-other-web-page', 'GET', '/api/dev/settings', 403, desk='fresh', headers=OTHER_PAGE),
     Case('dev-settings-other-address', 'GET', '/api/dev/settings', 403, desk='fresh', headers=OTHER_ADDRESS),
-    Case('dev-states', 'GET', '/api/dev/states?since=0', 200),
-    Case('dev-states-nothing-seen', 'GET', '/api/dev/states', 200, desk='fresh'),
+    # the Live tab: the busy and fresh desks are computers with the Pi as camera, so the Pi's own objects (its
+    # FakePiStatsLink's: a cup on the desk), from dev.pi_address; the webcam desk answers from here
+    Case('dev-states', 'GET', '/api/dev/states?since=0', 200,
+         values={'from': 'pi', 'address': 'desktalk.local:5000'}),
+    Case('dev-states-fresh-from-the-pi', 'GET', '/api/dev/states', 200, desk='fresh',
+         values={'from': 'pi', 'address': 'desktalk.local:5000'}),
+    Case('dev-states-webcam', 'GET', '/api/dev/states', 200, desk='webcam', values={'from': 'here', 'address': ''}),
     Case('dev-states-bad-since', 'GET', '/api/dev/states?since=yesterday', 400),
-    Case('dev-smoothing', 'GET', '/api/dev/smoothing', 200),
-    Case('dev-smoothing-trace', 'GET', '/api/dev/smoothing/trace?label=cup', 200, values={'label': 'cup'}),
+    Case('dev-smoothing', 'GET', '/api/dev/smoothing', 200,
+         values={'labels': ['cup'], 'from': 'pi', 'address': 'desktalk.local:5000'}),
+    Case('dev-smoothing-trace', 'GET', '/api/dev/smoothing/trace?label=cup', 200,
+         values={'label': 'cup', 'from': 'pi'}),
     Case('dev-smoothing-trace-never-seen', 'GET', '/api/dev/smoothing/trace?label=pen%2Fpencil', 200,
-         values={'label': 'pen/pencil', 'steps': []}),
+         values={'label': 'pen/pencil', 'steps': [], 'from': 'pi'}),
     Case('dev-smoothing-trace-no-label', 'GET', '/api/dev/smoothing/trace', 400),
-    Case('dev-object-trace', 'GET', '/api/dev/objects/cup', 200, values={'label': 'cup'}),
+    Case('dev-object-trace', 'GET', '/api/dev/objects/cup', 200, values={'label': 'cup', 'from': 'pi'}),
     Case('dev-object-trace-never-seen', 'GET', '/api/dev/objects/pen%2Fpencil', 200,
-         values={'label': 'pen/pencil', 'timeline': [], 'photos': []}),
+         values={'label': 'pen/pencil', 'timeline': [], 'photos': [], 'from': 'pi'}),
     Case('dev-object-photo-gone', 'GET', '/api/dev/objects/photo/nope', 404, reply=STATUS),
     Case('dev-tests', 'GET', '/api/dev/tests', 200, desk='fresh'),
     # the Pi tab: the Pi's numbers, fetched from dev.pi_address (a FakePiStatsLink here, with one sample)

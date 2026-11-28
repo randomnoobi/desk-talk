@@ -1,6 +1,6 @@
 """
 What the app and the Pi send in a request body, and the replies the web layer makes
-itself. Fields the routes don't read are ignored, as before. Values the parts check themselves (times,
+itself. Fields the routes don't read are ignored. Values the parts check themselves (times,
 corners, to-do lists) are taken as they come, so their own plain-words errors reach the app.
 
 A body that doesn't fit gets 400 {"error": "<field>: <what's wrong>"} (desktalk/web/app.py).
@@ -22,7 +22,6 @@ class ChatMessage(BaseModel):
     chat: str = 'group'                     # 'group' or an agent id
     message: str | None = None
     recent_messages: list[Any] | None = None    # the earlier turns, newest last
-    history: list[Any] | None = None            # the same, from an older app version
     widget: Any = None                          # the agent's to-do list, with a 1-on-1 message
 
 
@@ -56,7 +55,7 @@ class TodosReply(BaseModel):
 
 def todos_in(widget: Any) -> list[Todo] | None:
     """The to-dos in a list the app sent ({'type': 'todo', 'items': [{text, done, due}]}), None if it isn't one.
-    Taken as they come (a list from an older page has no due dates); the TodoList cleans them."""
+    Taken as they come; the TodoList cleans them."""
     if not isinstance(widget, dict) or widget.get('type') != 'todo' or not isinstance(widget.get('items'), list):
         return None
     out = []
@@ -86,10 +85,6 @@ class HabitEntry(BaseModel):
         return dict(self.model_extra or {})
 
 
-OLD_PREFERENCE_NAMES = {'dnd_enabled': 'quiet_enabled', 'dnd_start_hour': 'quiet_start_hour',
-                        'dnd_end_hour': 'quiet_end_hour'}
-
-
 class PreferenceChanges(BaseModel):
     """PUT /api/preferences. Left out or null = unchanged. PreferencesFile checks the values."""
 
@@ -99,17 +94,11 @@ class PreferenceChanges(BaseModel):
     quiet_start_hour: Any = None
     quiet_end_hour: Any = None
     sensitivity: int | None = None       # a step of the sensitivity slider (settings → agents.sensitivity_steps)
-    dnd_enabled: Any = None              # the old names, from the previous app version
-    dnd_start_hour: Any = None
-    dnd_end_hour: Any = None
+    auto_sensitivity: bool | None = None  # the slider may move by itself (settings → sensitivity_review)
 
     def changes(self) -> dict[str, Any]:
-        """The new names only (an old name wins over its new one, as before)."""
-        out = self.model_dump(exclude_unset=True)
-        for old, new in OLD_PREFERENCE_NAMES.items():
-            if old in out:
-                out[new] = out.pop(old)
-        return out
+        """The values sent."""
+        return self.model_dump(exclude_unset=True)
 
 
 class RuleChanges(BaseModel):
@@ -155,7 +144,7 @@ class PiFrameReply(BaseModel):
     fps: float
 
 
-# ── GET /api/ui_settings: what the app page (web_app/) used to keep its own copies of ──
+# ── GET /api/ui_settings: the numbers and words the app page (web_app/) needs, so it keeps no copies ──
 class UiPage(BaseModel):
     """settings → web: how often the page refreshes, how long it waits, how long lists are, its colors."""
 
@@ -244,6 +233,30 @@ class UiSensitivityStep(BaseModel):
     says: str                            # what the step does, in words (prompts.yaml → ui.sensitivity_step)
 
 
+class SensitivityLook(BaseModel):
+    """One look back by the sensitivity reviewer (desktalk/domain/agents.py → SensitivityVerdict), for the
+    Settings page."""
+
+    ts: float
+    from_step: int
+    to_step: int
+    why: str
+    watched_hours: float
+    blinks: int
+    misses: int
+    step: str                            # the name of the step it left the slider at (agents.sensitivity_steps)
+    says: str | None                     # for a move, what the page says about it (prompts.yaml → ui.sensitivity_
+                                         # moved_pickier / _easier); None when it left the slider alone
+
+
+class SensitivityReviewReply(BaseModel):
+    """GET /api/sensitivity_review"""
+
+    enabled: bool                        # the Settings page's "Adjust by itself" switch (preferences)
+    last: SensitivityLook | None         # its newest look back; None before the first
+    moves: list[SensitivityLook]         # the moves it made, newest first
+
+
 class UiLensCard(BaseModel):
     id: str
     name: str
@@ -267,6 +280,7 @@ class UiSettings(BaseModel):
     sensitivity_steps: list[UiSensitivityStep]
     sensitivity_intro: str               # prompts.yaml → ui.sensitivity_intro: what the slider covers
     sensitivity_default: int             # the step used until the slider is moved (agents.sensitivity_default)
+    sensitivity_auto: str                # prompts.yaml → ui.sensitivity_auto: the switch that lets it move by itself
     # How long the page waits for a chat reply: as long as the server may keep trying the AI (llm.longest_reply_sec)
     # for each AI call one message can make (routers/settings.py: most_ai_calls_per_message), plus an ordinary
     # request's wait for the trip there and back.
