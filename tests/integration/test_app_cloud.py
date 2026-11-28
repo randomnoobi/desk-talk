@@ -14,7 +14,7 @@ from desktalk.web.app import create_app
 from desktalk_shared.cloud_api import ClaimReply
 from tests.fakes import RecordingCloudLink, a_server_that_is_off
 from tests.integration.app_kit import CUP_FAR, LAPTOP, DeskRig
-from tests.integration.web_kit import links_for, running, web_client
+from tests.integration.web_kit import running, web_client
 
 TOKEN = 'super-secret-token-xyz'
 AI_LINE = 'Hey! All good over here on the desk.'
@@ -308,7 +308,7 @@ def test_a_real_server_ignores_forwarded_headers_even_from_this_computer(tmp_pat
     claims = Claims()
     rig = make_rig(tmp_path, None, cloud_claim=claims)
     value = HOME if header == 'X-Forwarded-For' else f'for={HOME}'
-    with running(create_app(rig.app, links_for(rig.app))) as url:
+    with running(create_app(rig.app)) as url:
         reply = httpx.post(f'{url}/api/cloud/link', json=OFFER, headers={header: value, 'X-Forwarded-Proto': 'https'})
     assert reply.status_code == 403 and reply.json()['kind'] == 'not_caller' and claims.calls == []
 

@@ -150,7 +150,7 @@ def test_a_phone_server_with_more_than_a_server_address_is_refused(project, serv
 @pytest.mark.parametrize(('source', 'public', 'elsewhere'), [
     ('pi', '', True),                          # a computer: the Pi's camera sends to the Pi's own Desk Talk
     ('pi', 'desktalk.local:5000', False),      # the Pi itself: its camera sends here
-    ('phone', '', False), ('webcam', '', False)])
+    ('webcam', '', False)])
 def test_the_pi_camera_is_elsewhere_only_on_a_computer(project, source, public, elsewhere):
     write_local(project, f'camera:\n  source: {source}\nweb:\n  public_address: "{public}"\n')
     assert load_config(root=project, environ={}).pi_camera_elsewhere is elsewhere
@@ -198,7 +198,8 @@ def test_missing_setting_names_the_file_it_belongs_in(project):
 
 
 @pytest.mark.parametrize('local, problem', [
-    ('camera:\n  source: usb\n', 'camera.source must be one of: pi, phone, webcam (got "usb")'),
+    ('camera:\n  source: usb\n', 'camera.source must be one of: pi, webcam (got "usb")'),
+    ('camera:\n  source: phone\n', 'camera.source must be one of: pi, webcam (got "phone")'),   # the phone camera went
     ('agents:\n  announce: maybe\n', 'agents.announce must be true or false (got "maybe")'),
     ('agents:\n  max_agents: 2.5\n', 'agents.max_agents must be a whole number above 0 (got 2.5)'),
     ('camera:\n  disconnect_after_sec: -1\n', 'camera.disconnect_after_sec must be a number above 0 (got -1)'),
@@ -332,7 +333,7 @@ def test_the_lens_and_desk_rule_numbers_load(project):
     lens, safety = cfg.lens, cfg.safety
     assert (lens.measure_width, lens.edge_touch_px, lens.fixed_after_sec, lens.edge_tip_after_sec) == (240, 3, 5, 120)
     assert lens.wait_before_saying_sec.model_dump() == {
-        'lost': 15, 'no_pictures': 120, 'covered': 4, 'dark': 8, 'glare': 8, 'blurry': 12, 'bumped': 5, 'empty': 180,
+        'lost': 15, 'no_pictures': 120, 'covered': 4, 'dark': 8, 'glare': 8, 'blurry': 12, 'empty': 180,
         'cutoff': 45,
         'slow': 30, 'pi': 10, 'pi_detector': 60}
     assert cfg.camera.moved_within_sec == 1.5
@@ -436,9 +437,7 @@ def test_every_setting_has_a_comment(name):
 
 def test_the_phone_drawing_and_page_settings_load(project):
     cfg = load_config(root=project, environ={})
-    camera, drawing, web = cfg.camera, cfg.drawing, cfg.web
-    assert (camera.phone_cert_file, camera.phone_key_file) == ('desk-talk.crt', 'desk-talk.key')    # web/pairing.py
-    assert (camera.phone_max_side, camera.phone_jpeg_quality, camera.phone_tilt_max) == (960, 70, 50)   # camera.js
+    drawing, web = cfg.drawing, cfg.web
     assert drawing.colors.box_on == (60, 200, 90) and drawing.colors.danger == (0, 0, 255)          # drawing.py
     assert drawing.colors.risk == ((0, 200, 0), (0, 220, 220), (0, 140, 255), (0, 0, 255), (0, 0, 160))
     assert (drawing.line_px, drawing.arrow_tip, drawing.trail.start_after, drawing.trail.keep) == (2, 0.15, 3, 6)
@@ -447,11 +446,9 @@ def test_the_phone_drawing_and_page_settings_load(project):
     assert (web.request_timeout_ms, web.activity_ping_ms, web.toast_ms) == (8000, 3000, 4000)
     assert (web.list_sizes.log, web.list_sizes.photos) == (150, 6)
     assert (web.list_sizes.chat_kept, web.list_sizes.chat_saved, web.left_chat_shown_min) == (200, 60, 60)  # app.js
-    assert (camera.phone_capture_width, camera.phone_capture_height) == (1280, 720)                  # camera.js
     assert web.settings_sliders.model_dump() == {'zone': {'min': 10, 'max': 200}, 'warn': {'min': 20, 'max': 200},
                                                  'alert': {'min': 10, 'max': 120}}                    # app.js
     assert web.new_zone_px == 60                                                                     # app.js
-    assert cfg.lens.trusted_gravity == 1.0                                                           # camera_measure.py
     assert (cfg.logging.file_name, cfg.llm.error_text_chars, cfg.llm.error_log_chars) == ('desktalk.log', 160, 200)
     assert 'banana' in cfg.protocols.food.healthy and len(cfg.protocols.food.healthy) == 20          # tracker.py
 

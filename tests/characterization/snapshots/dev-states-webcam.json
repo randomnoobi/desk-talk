@@ -9,5 +9,5 @@
     "objects": {},
     "watched_since": "null"
   },
-  "request": "GET /api/dev/states (main server, phone desk)"
+  "request": "GET /api/dev/states (main server, webcam desk)"
 }

@@ -44,7 +44,7 @@ async def pi_frame(request: Request, app: App) -> PiFrameReply:
         raise HTTPException(400, str(exc)) from None
     if not await run_in_threadpool(inbox.push, jpeg, info):      # decodes the JPEG: not on the event loop
         raise HTTPException(400, NOT_A_PICTURE)
-    return PiFrameReply(fps=app.source.fps, tip=app.camera_health.phone_tip())
+    return PiFrameReply(fps=app.source.fps)
 
 
 @router.post('/api/pi/heartbeat')

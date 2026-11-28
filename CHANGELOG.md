@@ -6,6 +6,14 @@ full story: what was wrong, what changed, and the checks that were run. What a p
 
 ## 2026-11-27
 
+- **The phone camera is gone.** The app takes its pictures from the Pi, or from a webcam when you work on it on a
+  computer. The phone page (`phone_camera/`), its HTTPS server, certificate and QR code, the tilt check that told
+  you the phone got bumped, and the `camera.phone_*` settings are removed, along with the `cryptography` and
+  `qrcode` packages. A `camera.phone_*` line or `camera.source: phone` left in your own settings file stops the start
+  with a plain message naming it. If you used the phone camera, you can delete
+  `certs/desk-talk.crt` and `certs/desk-talk.key` (the phone page's certificate and its key): nothing uses them
+  now. The phone on your desk (the phone-free habit) and notifications on your phone through ntfy work as before.
+  The unused `docs/diagrams/` pictures and the finished desk-test plan in `benchmarks/` are gone too.
 - **Ready to publish: old versions, dead code and personal files gone**
   ([#26](https://github.com/randomnoobi/desk-talk/pull/26)). The upgrade paths for old installs are removed: the
   old `.env` names and moved or retired settings (a retired key in your settings file is now an unknown-setting

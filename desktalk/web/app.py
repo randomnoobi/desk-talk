@@ -1,13 +1,12 @@
 """
-The two web servers, built on the running app (desktalk/bootstrap.py → DeskTalk):
+The web server, built on the running app (desktalk/bootstrap.py → DeskTalk):
 
-    main = create_app(desktalk, links)      # the app in your browser (web_app/) and the Pi: web.port, plus
+    main = create_app(desktalk)             # the app in your browser (web_app/) and the Pi: web.port, plus
                                             # the developer page at /dev/ (dev_ui/) when dev.enabled is true
-    phone = create_phone_app(desktalk)      # the phone camera page's own HTTPS server: camera.phone_port
 
-The routes are in desktalk/web/routers/, one module per area. desktalk/web/serve.py runs the servers.
+The routes are in desktalk/web/routers/, one module per area. desktalk/web/serve.py runs the server.
 
-The main server's lifespan runs the background jobs: desktalk.start() when it starts, desktalk.stop() when it
+The server's lifespan runs the background jobs: desktalk.start() when it starts, desktalk.stop() when it
 stops. (FastAPI's TestClient without `with`, or uvicorn with lifespan off, leaves them off: tests drive the
 desk by hand.)
 
@@ -22,8 +21,8 @@ The replies follow a few rules (tests/characterization/ checks each one):
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import anyio
 from fastapi import FastAPI, Request
@@ -35,8 +34,7 @@ from starlette.exceptions import HTTPException
 from desktalk.bootstrap import DeskTalk
 from desktalk.web.files import BuiltPage, PageFiles, page
 from desktalk.web.middleware import MB, KnownNamesOnly, LogFailedRequests, OwnPagesOnly, SizeLimit
-from desktalk.web.pairing import Links
-from desktalk.web.routers import DEV_SERVER, MAIN_SERVER, PHONE_SERVER
+from desktalk.web.routers import DEV_SERVER, MAIN_SERVER
 from desktalk.web.streams import LiveStreams
 
 
@@ -50,10 +48,9 @@ async def run_background_jobs(app: FastAPI) -> AsyncIterator[None]:
         await anyio.to_thread.run_sync(desktalk.stop)       # waits for the jobs' threads
 
 
-def create_app(desktalk: DeskTalk, links: Links) -> FastAPI:
+def create_app(desktalk: DeskTalk) -> FastAPI:
     """The main server: the app's page and everything it asks for, and the Pi's uploads."""
-    app = _new_app(desktalk, 'main', lifespan=run_background_jobs)
-    app.state.links = links
+    app = _new_app(desktalk)
     app.add_middleware(CORSMiddleware, allow_origins=desktalk.config.web.cors_origins, allow_methods=['*'],
                        allow_headers=['*'])
     for router in MAIN_SERVER:
@@ -79,23 +76,10 @@ def create_app(desktalk: DeskTalk, links: Links) -> FastAPI:
     return app
 
 
-def create_phone_app(desktalk: DeskTalk) -> FastAPI:
-    """The phone camera page's own server (phones only allow the camera on https:// pages)."""
-    app = _new_app(desktalk, 'phone')
-    for router in PHONE_SERVER:
-        app.include_router(router)
-    config = desktalk.config
-    app.mount('/phone', PageFiles(directory=config.resolve(config.web.phone_folder)), name='phone_camera')
-    shared = config.resolve(config.web.app_folder)
-    for folder in ('art', 'fonts'):                  # the drawings and fonts the phone page shares with the app
-        app.mount(f'/{folder}', PageFiles(directory=shared / folder), name=folder)
-    return app
-
-
-def _new_app(desktalk: DeskTalk, name: str,
-             lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None) -> FastAPI:
-    app = FastAPI(title=f'Desk Talk ({name} server)', docs_url=None, redoc_url=None, openapi_url=None,
-                  redirect_slashes=False, lifespan=lifespan)
+def _new_app(desktalk: DeskTalk) -> FastAPI:
+    """The server with no routes yet: the checks every request goes through, and the error replies."""
+    app = FastAPI(title='Desk Talk (main server)', docs_url=None, redoc_url=None, openapi_url=None,
+                  redirect_slashes=False, lifespan=run_background_jobs)
     app.state.desktalk = desktalk
     app.state.streams = LiveStreams()
     config = desktalk.config
@@ -104,7 +88,7 @@ def _new_app(desktalk: DeskTalk, name: str,
     app.add_middleware(KnownNamesOnly, names=[public_name, *config.web.allowed_hosts],
                        refusal=config.prompts.dev.other_name)
     app.add_middleware(SizeLimit, limit_bytes=int(config.web.max_request_mb * MB))
-    app.add_middleware(LogFailedRequests, server=name)
+    app.add_middleware(LogFailedRequests, server='main')
     app.add_exception_handler(HTTPException, _error_reply)
     app.add_exception_handler(RequestValidationError, _bad_request)
     app.add_exception_handler(Exception, _crashed)
