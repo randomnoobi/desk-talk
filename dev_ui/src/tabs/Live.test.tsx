@@ -36,7 +36,9 @@ const settings: DevSettings = {
   pi_log: { sources: [{ name: 'detector', label: 'Detector service' }], keep_lines: 100 },
 }
 
-const now = Date.now() / 1000
+// This computer's clock stands still at `now` in every test (see beforeEach), so "for 5 s" can't turn into "for
+// 5.1 s" when the page draws late on a busy machine; a test moves it by hand to show time passing.
+const now = 1_790_000_000
 const states: States = {
   objects: { cup: { state: 'PRESENT', since: now - 30 }, 'pen/pencil': { state: 'ABSENT', since: now - 5 } },
   watched_since: now - 600,
@@ -56,6 +58,8 @@ const traced = (steps: SmoothingStep[], rules: SmoothingSettings = settings.obje
   ({ label: 'cup', steps, rules, from: 'here', address: '' })
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })     // only the clock: the polls and waitFor keep real timers
+  vi.setSystemTime(now * 1000)
   vi.mocked(getStates).mockResolvedValue(states)
   vi.mocked(getTracedLabels).mockResolvedValue(['cup', 'pen/pencil'])
   vi.mocked(getTrace).mockResolvedValue(traced([step({})]))
@@ -106,17 +110,21 @@ describe('Live tab', () => {
   it("measures from the server's clock, not this computer's", async () => {
     // The Pi's clock is 90 s behind this computer's: pen/pencil went 5 s before the Pi's now, and the cup flipped
     // five times in the Pi's last minute (more than a minute ago by this computer's clock).
-    const piNow = Date.now() / 1000 - 90
+    const piNow = now - 90
     const flips = ['appeared', 'removed', 'appeared', 'removed', 'appeared'] as const
     vi.mocked(getStates).mockResolvedValue({
       ...states, now: piNow, watched_since: piNow - 600,
       objects: { cup: { state: 'PRESENT', since: piNow - 30 }, 'pen/pencil': { state: 'ABSENT', since: piNow - 5 } },
       changes: flips.map((change, i) => ({ ts: piNow - 50 + i * 5, label: 'cup', change })),
     })
-    render(<Live settings={settings} />)
+    const { rerender } = render(<Live settings={settings} />)
     const pen = await screen.findByRole('button', { name: 'pen/pencil' })
     await waitFor(() => expect(within(pen).getByText('for 5 s')).toBeInTheDocument())
     expect(within(screen.getByRole('button', { name: 'cup' })).getByText('flickering')).toBeInTheDocument()
+    // A second later, before the next answer, it still counts from the Pi's clock: the gap is kept, not lost.
+    vi.setSystemTime((now + 1) * 1000)
+    rerender(<Live settings={settings} />)
+    expect(within(screen.getByRole('button', { name: 'pen/pencil' })).getByText('for 6 s')).toBeInTheDocument()
   })
 
   it('marks an object with more than 4 flips in the last minute as flickering', async () => {
