@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import sqlite3
 from pathlib import Path
 
@@ -149,8 +150,11 @@ def test_the_saved_states_say_which_boot_saved_them_and_whether_the_clock_was_sy
 
 def test_a_data_folder_with_no_database_says_so(tmp_path):
     (tmp_path / 'events' / 'day').mkdir(parents=True)
-    (tmp_path / 'events' / 'day' / 'events.jsonl').write_text('{"ts": 1}\n', encoding='utf-8')
-    assert check_data(tmp_path) == {'event_files': {str(Path('events/day/events.jsonl')): {'lines': 1, 'broken': 0}},
+    day_file = tmp_path / 'events' / 'day' / 'events.jsonl'
+    day_file.write_text('{"ts": 1}\n', encoding='utf-8')
+    os.utime(day_file, (1_000.0, 1_000.0))
+    assert check_data(tmp_path) == {'event_files': {str(Path('events/day/events.jsonl')): {
+                                        'lines': 1, 'broken': 0, 'modified': 1_000.0}},
                                     'states': {'readable': False}}
 
 

@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from tests.pi.conftest import LOOK_EVERY_SEC, SERVICES, Pi, status_line_wait_sec, wait_for
-from tests.pi.hand_test_rules import newly_broken
+from tests.pi.hand_test_rules import broken_since, newly_broken
 from tests.pi.on_the_pi import (
     CLOCK_PROBE,
     RESULTS,
@@ -53,6 +53,7 @@ STEPS = 'docs/RUNBOOK.md'
 OBJECT_WAIT_SEC = 180               # how long the cup has to be noticed, from when the test starts
 OBJECT_LOOKS_BACK_SEC = 300         # a cup put down this long before the test started counts too
 JUST_BOOTED_SEC = 1800              # "just cut the power": the Pi has been up less than this
+WRITTEN_BEFORE_BOOT_SEC = 3600      # after a boot, event files last written this long before it still count
 STARTED_AFTER_BOOT_SEC = 300        # each container's start, counted from the boot, if no one started it by hand
 BROKEN_LINES_ALLOWED = 1            # a power cut may cut off a line, and the file goes on after it
 RESTORE_TIME_SLACK_SEC = 30         # how far from "start minus restore_max_age_sec" a saved state may be either way
@@ -84,12 +85,17 @@ def pictures_arriving(pi: Pi, *, timeout: float) -> None:
     wait_for('new pictures reaching the app', more, timeout=timeout)
 
 
-def assert_data_readable(pi: Pi, *, broken_allowed: int = 0, before: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The event files and the object-state database read back. With `before` (what the data looked like before
-    the test), only lines that broke since then count, so an old power cut's damage doesn't fail every run."""
+def assert_data_readable(pi: Pi, *, broken_allowed: int = 0, before: dict[str, Any] | None = None,
+                         written_since: float | None = None) -> dict[str, Any]:
+    """The event files and the object-state database read back. Lines an old power cut broke stay broken on the card,
+    so they must not fail every run: with `before` (the event files before the test) only lines that broke since then
+    count, and with `written_since` (a time by the Pi's clock) only files written since then."""
     data = pi.on_the_pi('data', '--data', pi.data_folder())
     assert data['event_files'], 'the event log has no files'
-    broken = newly_broken(before['event_files'] if before else {}, data['event_files'])
+    if written_since is not None:
+        broken = broken_since(data['event_files'], since=written_since)
+    else:
+        broken = newly_broken(before['event_files'] if before else {}, data['event_files'])
     for name, count in broken.items():
         assert count <= broken_allowed, f'{name}: {count} lines cannot be read'
     # the app's own reader, through the page's route
@@ -203,6 +209,12 @@ def assert_started_by_itself(pi: Pi) -> None:
     pictures_arriving(pi, timeout=60)
 
 
+def written_around_this_boot(pi: Pi) -> float:
+    """A time by the Pi's clock a while before this boot: the files written since then are the ones a power cut just
+    before the boot could have broken."""
+    return float(pi.run('date +%s')) - pi.uptime_sec() - WRITTEN_BEFORE_BOOT_SEC
+
+
 def test_starts_after_power_cut(pi: Pi):
     """Reads what the power cut left behind. It doesn't cut anything."""
     if not os.environ.get(JUST_POWER_CUT):
@@ -210,7 +222,7 @@ def test_starts_after_power_cut(pi: Pi):
                     f'{JUST_POWER_CUT}=1.')
     assert_started_by_itself(pi)
     unknown = _power_cut_evidence(pi)
-    data = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    data = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, written_since=written_around_this_boot(pi))
     if unknown:
         pytest.skip(f"Started and readable, but nothing shows the power was really cut: {unknown}.")
     if not data['states']['readable']:
@@ -275,7 +287,7 @@ def test_no_wifi_at_boot(pi: Pi):
         pytest.skip(f'Someone has to boot it with the Wi-Fi off. Do the steps in {STEPS} ("No Wi-Fi at boot"), then '
                     f'run with {NO_WIFI_AT_BOOT}=1.')
     assert_started_by_itself(pi)
-    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, written_since=written_around_this_boot(pi))
     newest = pi.today_lines('detections.jsonl')[-1]
     assert float(pi.run('date +%s')) - newest['ts'] < 120, 'no new pictures in the event log'
     wifi = _first_wifi_after_boot_sec(pi)
@@ -351,6 +363,7 @@ def test_app_restart_before_the_clock_has_synced_keeps_this_boots_states(stack: 
         pytest.skip(not_synced)
     this_boot = pi.app_boot_id()
     assert this_boot, "The app's container can't read a boot id: is object_states.boot_id_file set?"
+    before = pi.on_the_pi('data', '--data', pi.data_folder())
     pi.run(f'docker restart {pi.container("app")}')
     pi.wait_until_healthy()
     if pi.app_sees_file(synced_file):       # the clock was set while the app restarted: Docker shows the new flag
@@ -360,7 +373,7 @@ def test_app_restart_before_the_clock_has_synced_keeps_this_boots_states(stack: 
     assert restored is not None and restored_at is not None, 'The app\'s log has no "Picked up" line'
     assert clock_not_synced_at_this_start(log), ("The app didn't say its clock hadn't synced, though the Pi's flag "
                                                  "isn't there")
-    data = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    data = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, before=before)
     expected = expected_restore(data['states']['rows'], restored_at=_local_time_to_epoch(pi, restored_at),
                                 warned_behind_sec=clock_behind_warning_sec(log), not_synced=True, lag_sec=0.0,
                                 restore_max_age_sec=settings['restore_max_age_sec'], slack_sec=RESTORE_TIME_SLACK_SEC,

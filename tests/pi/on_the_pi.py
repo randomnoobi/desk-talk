@@ -91,7 +91,7 @@ def check_data(data: Path) -> dict[str, Any]:
     files = {}
     for path in sorted(data.glob('events/*/*.jsonl')):
         good, broken = read_json_lines(path)
-        files[str(path.relative_to(data))] = {'lines': len(good), 'broken': broken}
+        files[str(path.relative_to(data))] = {'lines': len(good), 'broken': broken, 'modified': path.stat().st_mtime}
     states: dict[str, Any] = {'readable': False}
     database = data / 'object_states.sqlite'
     if database.exists():

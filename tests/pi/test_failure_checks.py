@@ -187,7 +187,8 @@ def test_note_before_a_hand_test(pi: Pi, request: pytest.FixtureRequest):
             'database': pi.run(f'test -f {shlex.quote(pi.data_folder())}/object_states.sqlite && echo yes || true')
             .strip() == 'yes',
             'network_device': pi.run("ip route show default | awk '{print $5; exit}'").strip(),
-            'data': pi.on_the_pi('data', '--data', pi.data_folder())}   # so only lines the hand test breaks count
+            # so only lines the hand test breaks count
+            'data': {'event_files': pi.on_the_pi('data', '--data', pi.data_folder())['event_files']}}
     request.config.cache.set(NOTE_KEY, note)
     print(f"Noted {len(note['days'])} event-log days, the containers' starts and the network on "
           f"{note['network_device']}. Now do the hand test.")
