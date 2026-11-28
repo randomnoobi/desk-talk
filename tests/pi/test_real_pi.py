@@ -23,6 +23,7 @@ import pytest
 import yaml
 
 from tests.pi.conftest import LOOK_EVERY_SEC, SERVICES, Pi, status_line_wait_sec, wait_for
+from tests.pi.hand_test_rules import newly_broken
 from tests.pi.on_the_pi import (
     CLOCK_PROBE,
     RESULTS,
@@ -83,11 +84,14 @@ def pictures_arriving(pi: Pi, *, timeout: float) -> None:
     wait_for('new pictures reaching the app', more, timeout=timeout)
 
 
-def assert_data_readable(pi: Pi, *, broken_allowed: int = 0) -> dict[str, Any]:
+def assert_data_readable(pi: Pi, *, broken_allowed: int = 0, before: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The event files and the object-state database read back. With `before` (what the data looked like before
+    the test), only lines that broke since then count, so an old power cut's damage doesn't fail every run."""
     data = pi.on_the_pi('data', '--data', pi.data_folder())
     assert data['event_files'], 'the event log has no files'
-    for name, counts in data['event_files'].items():
-        assert counts['broken'] <= broken_allowed, f'{name}: {counts["broken"]} lines cannot be read'
+    broken = newly_broken(before['event_files'] if before else {}, data['event_files'])
+    for name, count in broken.items():
+        assert count <= broken_allowed, f'{name}: {count} lines cannot be read'
     # the app's own reader, through the page's route
     assert pi.get('/api/log/events?limit=5') is not None, "the app can't read its own event log"
     # No file yet is fine (nothing has been saved); a file SQLite can't open fails the command on the Pi.
@@ -425,7 +429,7 @@ def test_all_three_killed_come_back_readable(stack: Pi):
     assert not any(pi.state(service)['Running'] for service in SERVICES)
     pi.restore_stack()
     pictures_arriving(pi, timeout=60)
-    after = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED)
+    after = assert_data_readable(pi, broken_allowed=BROKEN_LINES_ALLOWED, before=before)
     for name in before['event_files']:
         assert name in after['event_files'], f'{name} is gone'
     assert restored_count(pi) is not None, 'the app\'s log has no "Picked up" line'

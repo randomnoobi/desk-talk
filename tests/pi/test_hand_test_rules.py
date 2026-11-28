@@ -12,6 +12,7 @@ from tests.pi.hand_test_rules import (
     clock_distrusted,
     days_gone,
     longest_quiet_sec,
+    newly_broken,
     note_problem,
     parse_status_lines,
     restarted_since,
@@ -207,3 +208,16 @@ def test_a_job_whose_next_run_is_far_past_its_interval_is_stuck():
 
 def test_an_app_that_does_not_answer_has_no_jobs_to_be_stuck():
     assert stuck_jobs(None, slack_sec=60) == []
+
+
+# ── newly_broken: only the damage a test did itself counts ──
+def test_lines_already_broken_before_the_test_do_not_count():
+    before = {'events/2026-11-26/events.jsonl': {'lines': 1300, 'broken': 3}}
+    after = {'events/2026-11-26/events.jsonl': {'lines': 1300, 'broken': 3}}
+    assert newly_broken(before, after) == {'events/2026-11-26/events.jsonl': 0}
+
+
+def test_lines_broken_during_the_test_count_in_old_and_new_files():
+    before = {'events/a.jsonl': {'lines': 10, 'broken': 3}}
+    after = {'events/a.jsonl': {'lines': 12, 'broken': 4}, 'events/b.jsonl': {'lines': 5, 'broken': 2}}
+    assert newly_broken(before, after) == {'events/a.jsonl': 1, 'events/b.jsonl': 2}

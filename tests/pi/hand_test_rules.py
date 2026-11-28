@@ -77,6 +77,12 @@ def days_gone(before: Iterable[str], after: Iterable[str], *, today: date, keep_
     return gone
 
 
+def newly_broken(before: Mapping[str, Mapping[str, int]], after: Mapping[str, Mapping[str, int]]) -> dict[str, int]:
+    """How many more lines of each event file can't be read now than before the test (a file that is new counts
+    from 0). Lines an earlier power cut broke stay broken on the card for good, so only these are the test's doing."""
+    return {name: counts['broken'] - before.get(name, {}).get('broken', 0) for name, counts in after.items()}
+
+
 def restarted_since(before: Mapping[str, Mapping[str, Any]], now: Mapping[str, Mapping[str, Any]]) -> list[str]:
     """The containers that started again (or are gone) since the note: {service: {started_at, restart_count}}."""
     return [service for service, was in before.items()
